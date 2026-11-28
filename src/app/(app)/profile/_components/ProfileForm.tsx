@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useRef, useState } from "react";
+import { useActionState, useCallback, useEffect, useRef, useState } from "react";
 import { saveProfile, type ProfileState } from "../actions";
 import { ImageUploader } from "./ImageUploader";
 import { AvatarUploader } from "./AvatarUploader";
@@ -236,6 +236,39 @@ export function ProfileForm({
     {}
   );
 
+  /**
+   * 【未入力の欄まで連れて行く】2026-11-28 ユーザー指摘「電話番号登録してくれの注意書きに内部リンクがない」。
+   *
+   * ⚠️⚠️ **`setTab` だけでは何も起きない。** 携帯番号は tab 0（基本情報）にあり、
+   *    初期表示がすでに tab 0 なので、チップを押しても**画面が1ミリも動かなかった**。
+   *    「（クリックで移動）」と書いてあるのに動かない＝リンクが無いのと同じ。
+   * ⚠️ タブを描き替えてから動かす（切り替え前の欄を掴むと null になる）。
+   * ⚠️ スクロールしてから focus する。先に focus すると iPhone がキーボードを出して位置がずれる。
+   */
+  const goToField = useCallback((key: string, toTab: number) => {
+    setTab(toTab);
+    requestAnimationFrame(() => {
+      const el = formRef.current?.elements.namedItem(key);
+      if (!(el instanceof HTMLElement)) return;
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      window.setTimeout(() => {
+        if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement
+          || el instanceof HTMLSelectElement) el.focus({ preventScroll: true });
+      }, 400);
+    });
+  }, []);
+
+  /**
+   * 帯の「いま登録する」など、外から `/profile#contactMobile` で来たときに
+   * その欄まで連れて行く。⚠️ 初回だけ。以後ユーザーの操作を奪わない。
+   */
+  useEffect(() => {
+    const key = window.location.hash.slice(1);
+    if (!key) return;
+    const f = GUIDE_FIELDS.find((g) => g.key === key);
+    if (f) goToField(String(f.key), f.tab);
+  }, [goToField]);
+
   // 大分類を変えたら、細分類が新しい大分類の選択肢に無ければクリアする
   function onChangeL1(next: string) {
     setL1(next);
@@ -314,7 +347,7 @@ export function ProfileForm({
               <button
                 type="button"
                 key={f.key}
-                onClick={() => setTab(f.tab)}
+                onClick={() => goToField(String(f.key), f.tab)}
                 className="rounded-full border border-[var(--amber-line)] bg-white px-2.5 py-1 text-[11px] font-medium text-[var(--amber-ink)] transition hover:bg-[var(--amber-soft)]"
               >
                 {f.label} →
@@ -357,9 +390,16 @@ export function ProfileForm({
         ))}
       </div>
 
-      {/* 1. 基本情報 */}
-      <div className={tab === 0 ? "grid grid-cols-2 gap-4" : "hidden"}>
-        <div className="col-span-2 flex flex-col gap-5 border-b border-[var(--line)] pb-5">
+      {/*
+        1. 基本情報
+        ⚠️⚠️ **スマホは1列。** 2026-11-28 ユーザー報告「iPhoneでみるとレイアウトがグチャグチャ」。
+           ここは `grid-cols-2` が**画面幅に関係なく2列固定**だった。375pxだと1欄あたり約160px。
+           「東京都千代田区九段北1-2-1…」が1行に収まらず、住所もURLも読めない短冊になっていた。
+        ⚠️ 子の `col-span-2` は使わない。1列のときに**存在しない2列目を作ってしまう**。
+           幅いっぱいは `col-span-full`（= grid-column: 1 / -1）で、1列でも2列でも正しく効く。
+      */}
+      <div className={tab === 0 ? "grid grid-cols-1 gap-4 sm:grid-cols-2" : "hidden"}>
+        <div className="col-span-full flex flex-col gap-5 border-b border-[var(--line)] pb-5">
           <AvatarUploader
             url={member.avatarUrl}
             initial={(member.name?.[0] ?? "?").toUpperCase()}
@@ -369,7 +409,7 @@ export function ProfileForm({
             <LogoUploader kind="brand" label="ブランドロゴ" url={member.brandLogoUrl} />
           </div>
         </div>
-        <div className="col-span-2">
+        <div className="col-span-full">
           <Field
             label="事業者名"
             name="name"
@@ -411,7 +451,7 @@ export function ProfileForm({
 
         {/* 担当者ご本人の紹介（2026-11-23 ユーザー指示「担当者の紹介ができてないよ」）。
             ⚠️ 会員は会社だが、相手が会うのは人。プロフィールの一番上に出るのはここ。 */}
-        <div className="col-span-2 mt-1 rounded-[10px] border border-[var(--line)] bg-[var(--green-soft)] p-4">
+        <div className="col-span-full mt-1 rounded-[10px] border border-[var(--line)] bg-[var(--green-soft)] p-4">
           <p className="text-[13px] font-bold text-[var(--ink)]">あなた（担当者）の紹介</p>
           <p className="mt-1 text-[12px] leading-6 text-[var(--ink-2)]">
             相手が最初に見るのは、会社ではなく<strong>あなた</strong>です。
@@ -537,11 +577,11 @@ export function ProfileForm({
         />
 
         {/* 本店所在地 */}
-        <div className="col-span-2 rounded-md border border-[var(--line)] bg-[var(--canvas)] p-4">
+        <div className="col-span-full rounded-md border border-[var(--line)] bg-[var(--canvas)] p-4">
           <div className="mb-3 text-[12px] font-medium text-[var(--ink-2)]">
             本店所在地
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field
               label="郵便番号"
               name="postalCode"
@@ -550,7 +590,7 @@ export function ProfileForm({
               guide
             />
             <div />
-            <div className="col-span-2">
+            <div className="col-span-full">
               <Field
                 label="住所"
                 name="address"
@@ -663,7 +703,7 @@ export function ProfileForm({
           </label>
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field
             label="生産品目名"
             name="productItems"

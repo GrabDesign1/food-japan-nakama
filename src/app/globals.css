@@ -479,3 +479,23 @@ a.fjn-hero__tag:hover { background: rgba(0, 47, 34, 0.06); }
 .app-tone h1,
 .app-tone h2,
 .app-tone h3 { letter-spacing: 0.02em; }
+
+/* ── iPhoneで画面が崩れるのを止める（2026-11-28 ユーザー報告「iPhoneでみるとレイアウトがグチャグチャ」）──
+   ■ 原因は**レイアウトではなく iOS の自動ズーム**だった。実測：
+     - 375px でも 1520px でも、横はみ出しは0（document.scrollWidth == clientWidth）。崩れていない。
+     - 会員画面の入力欄は 13〜14px。**iOS Safari は 16px 未満の入力欄に触れた瞬間、
+       ページごと拡大する。**そして指で戻すまで**拡大したまま**。
+       → ヘッダーの「ログアウト」も下のナビの「その他」も画面の外へ出る。これが「グチャグチャ」の正体。
+   ■ 直し方は1つしかない：**触れる欄を 16px にする。** ズームを殺す
+     （`maximum-scale=1`）のは拡大できなくなるので、目の悪い人を締め出すことになる。やらない。
+
+   ⚠️⚠️ **スマホ・タブレットの幅だけ。** PCの見た目は1pxも変わらない（14px のまま）。
+   ⚠️ 834px ＝ iPad(Air/Pro 11)の縦。iPadOS も同じ拡大をするので、ここまで含める。
+   ⚠️ `.app-tone` の中だけ＝ログイン後の会員画面だけ。公開LPには効かせない。 */
+@media (max-width: 834px) {
+  .app-tone input,
+  .app-tone select,
+  .app-tone textarea {
+    font-size: 16px;
+  }
+}

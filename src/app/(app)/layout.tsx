@@ -254,7 +254,9 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
               お取引や事務局からの急ぎのご連絡に使います。
               <span className="text-[var(--muted)]">公開されません。</span>
             </p>
-            <Link href="/profile" className={btn("primary", "sm")}>
+            {/* ⚠️ `#contactMobile` まで付ける（2026-11-28）。`/profile` だけだとページの先頭に
+                着地して、携帯番号の欄は画面の外。ProfileForm 側がこのハッシュを見て連れて行く。 */}
+            <Link href="/profile#contactMobile" className={btn("primary", "sm")}>
               いま登録する
             </Link>
           </div>
