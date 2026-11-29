@@ -250,3 +250,87 @@ describe("お届け日時", () => {
     expect(isSelectableDeliveryDate(new Date("2027-02-01"), NOW, 1)).toBe(false);
   });
 });
+
+// ── 配送方法ベースの送料（2026-11-29）──
+import { calcShippingByMethod, rateForMethod, type MethodRate } from "../ec-core";
+
+const RATES: MethodRate[] = [
+  // 宅配便
+  { shippingMethodId: "m_normal", prefecture: null, fee: 800, freeThreshold: 10_000 },
+  { shippingMethodId: "m_normal", prefecture: "沖縄県", fee: 2_000, freeThreshold: null },
+  // クール便
+  { shippingMethodId: "m_cool", prefecture: null, fee: 1_200, freeThreshold: null },
+  // 路線便は沖縄の設定だけ（全国一律なし）
+  { shippingMethodId: "m_route", prefecture: "愛知県", fee: 5_000, freeThreshold: null },
+];
+
+describe("rateForMethod", () => {
+  it("都道府県の指定を優先する", () => {
+    expect(rateForMethod(RATES, "m_normal", "沖縄県", 1_000)).toBe(2_000);
+  });
+  it("無ければ全国一律", () => {
+    expect(rateForMethod(RATES, "m_normal", "愛知県", 1_000)).toBe(800);
+  });
+  it("送料無料ラインを超えたら0円", () => {
+    expect(rateForMethod(RATES, "m_normal", "愛知県", 10_000)).toBe(0);
+  });
+  it("無料ラインの設定が無い便は、いくら買っても有料", () => {
+    expect(rateForMethod(RATES, "m_cool", "愛知県", 999_999)).toBe(1_200);
+  });
+  it("設定の無い地域は null（0円にしない）", () => {
+    expect(rateForMethod(RATES, "m_route", "東京都", 1_000)).toBeNull();
+  });
+});
+
+describe("calcShippingByMethod：計算方法を出店者が選ぶ", () => {
+  const mixed = [
+    { shippingMethodId: "m_normal", subtotal: 3_000 },
+    { shippingMethodId: "m_cool", subtotal: 4_000 },
+  ];
+
+  it("highest＝一番高い送料でまとめて発送（STORESの既定）", () => {
+    const r = calcShippingByMethod(mixed, RATES, "愛知県", "highest");
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.fee).toBe(1_200); // 800 と 1200 の高いほう
+  });
+
+  it("sum＝配送方法ごとに合算（別便で出す店）", () => {
+    const r = calcShippingByMethod(mixed, RATES, "愛知県", "sum");
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.fee).toBe(2_000); // 800 + 1200
+  });
+
+  it("送料無料は**その配送方法ぶんの小計**で判定する", () => {
+    // 常温だけで1万円 → 常温は無料。クールは有料のまま
+    const r = calcShippingByMethod(
+      [{ shippingMethodId: "m_normal", subtotal: 10_000 }, { shippingMethodId: "m_cool", subtotal: 500 }],
+      RATES, "愛知県", "sum"
+    );
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.fee).toBe(1_200);
+  });
+
+  it("別便の商品を足して無料にはできない", () => {
+    // 合計1万円でも、常温ぶんは5,000円なので無料にならない
+    const r = calcShippingByMethod(
+      [{ shippingMethodId: "m_normal", subtotal: 5_000 }, { shippingMethodId: "m_cool", subtotal: 5_000 }],
+      RATES, "愛知県", "sum"
+    );
+    if (r.ok) expect(r.fee).toBe(800 + 1_200);
+  });
+
+  it("1つでも送れない地域があれば、注文させない", () => {
+    const r = calcShippingByMethod(
+      [{ shippingMethodId: "m_normal", subtotal: 1_000 }, { shippingMethodId: "m_route", subtotal: 1_000 }],
+      RATES, "東京都", "highest"
+    );
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.reason).toContain("東京都");
+  });
+
+  it("カートが空なら0円", () => {
+    const r = calcShippingByMethod([], RATES, "愛知県", "highest");
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.fee).toBe(0);
+  });
+});

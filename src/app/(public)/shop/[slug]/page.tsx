@@ -8,7 +8,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/db";
 import { getOpenShopBySlug } from "@/lib/shop";
-import { shippingTypeLabel } from "@/lib/ec-core";
+import { shippingKindLabel } from "@/lib/ec-core";
 import { eyebrowCls, h1Cls, h2Cls } from "@/lib/ui";
 
 const yen = (n: number) => `${n.toLocaleString()}円`;
@@ -30,6 +30,7 @@ export default async function ShopPage({ params }: { params: Promise<{ slug: str
 
   const items = await prisma.offering.findMany({
     where: { memberId: shop.memberId, ecEnabled: true, isPublic: true },
+    include: { shippingMethod: { select: { kind: true, name: true } } },
     orderBy: { updatedAt: "desc" },
   });
 
@@ -83,7 +84,7 @@ export default async function ShopPage({ params }: { params: Promise<{ slug: str
                       {o.ecPrice ? yen(o.ecPrice) : "価格はお問い合わせ"}
                     </p>
                     <p className="mt-1 text-[12px] text-[var(--muted)]">
-                      {shippingTypeLabel(o.ecShippingType)}
+                      {shippingKindLabel(o.shippingMethod?.kind)}
                       {o.ecMinQuantity && o.ecMinQuantity > 1 ? `／${o.ecMinQuantity}個から` : ""}
                     </p>
                   </div>

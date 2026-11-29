@@ -8,7 +8,7 @@ import Image from "next/image";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/db";
 import { OFFERING_CATEGORIES } from "@/lib/offering-taxonomy";
-import { shippingTypeLabel } from "@/lib/ec-core";
+import { shippingKindLabel } from "@/lib/ec-core";
 import { eyebrowCls, h1Cls, h2Cls } from "@/lib/ui";
 
 export const metadata: Metadata = {
@@ -33,7 +33,10 @@ export default async function MarketPage({
       ...(cat ? { category: cat } : {}),
       member: { shop: { isOpen: true } },
     },
-    include: { member: { select: { prefecture: true, shop: { select: { slug: true, name: true } } } } },
+    include: {
+      member: { select: { prefecture: true, shop: { select: { slug: true, name: true } } } },
+      shippingMethod: { select: { kind: true, name: true } },
+    },
     orderBy: { updatedAt: "desc" },
     take: 60,
   });
@@ -95,7 +98,7 @@ export default async function MarketPage({
                       {o.ecPrice ? yen(o.ecPrice) : "価格はお問い合わせ"}
                     </p>
                     <p className="mt-1 text-[12px] text-[var(--muted)]">
-                      {shippingTypeLabel(o.ecShippingType)}
+                      {shippingKindLabel(o.shippingMethod?.kind)}
                       {o.ecMinQuantity && o.ecMinQuantity > 1 ? `／${o.ecMinQuantity}個から` : ""}
                     </p>
                   </div>

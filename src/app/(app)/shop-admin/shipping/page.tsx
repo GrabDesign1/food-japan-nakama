@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { getOrCreateMemberForUser } from "@/lib/member";
 import { getMyShop } from "@/lib/shop";
+import { prisma } from "@/lib/db";
 import { PREFECTURES } from "@/lib/member-taxonomy";
 import { eyebrowCls, h1Cls } from "@/lib/ui";
 import { ShippingEditor } from "./_ShippingEditor";
@@ -16,6 +17,15 @@ export default async function ShippingPage() {
   const me = await getOrCreateMemberForUser(su);
   const shop = await getMyShop(me.id);
   if (!shop) redirect("/shop-admin");
+
+  const methods = await prisma.shopShippingMethod.findMany({
+    where: { shopId: shop.id },
+    orderBy: { sortOrder: "asc" },
+    include: {
+      rates: { orderBy: { prefecture: "asc" } },
+      _count: { select: { offerings: true } },
+    },
+  });
 
   return (
     <div className="mx-auto max-w-[900px] px-5 py-8">
@@ -30,9 +40,13 @@ export default async function ShippingPage() {
       <div className="mt-8">
         <ShippingEditor
           prefectures={PREFECTURES}
-          rows={shop.shippingRates.map((r) => ({
-            id: r.id, shippingType: r.shippingType, prefecture: r.prefecture,
-            fee: r.fee, freeThreshold: r.freeThreshold,
+          calcMode={shop.shippingCalcMode}
+          methods={methods.map((m) => ({
+            id: m.id, name: m.name, kind: m.kind, leadTimeDays: m.leadTimeDays,
+            itemCount: m._count.offerings,
+            rates: m.rates.map((r) => ({
+              id: r.id, prefecture: r.prefecture, fee: r.fee, freeThreshold: r.freeThreshold,
+            })),
           }))}
         />
       </div>

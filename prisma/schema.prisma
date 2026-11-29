@@ -1082,7 +1082,8 @@ model Offering {
   ecStock        Int?    @map("ec_stock") // null＝在庫管理しない
   ecSku          String? @map("ec_sku")
   ecWeightGram   Int?    @map("ec_weight_gram") // 送料計算用
-  ecShippingType String? @map("ec_shipping_type") // normal / cool / frozen
+  /// ⚠️ 旧：固定3種（normal/cool/frozen）。2026-11-29 以降は `ecShippingMethodId` を使う。
+  ecShippingType String? @map("ec_shipping_type")
   ecLeadTimeDays Int?    @map("ec_lead_time_days") // 発送までの日数
   ecMinQuantity  Int?    @map("ec_min_quantity") // 最小注文数（卸のロット）
   /// 消費税率（%）。⚠️ **食品は軽減税率8%、酒類は10%。** 既定は8。
@@ -1107,9 +1108,12 @@ model Offering {
 
   member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
 
-  views        OfferingView[]
-  requirements OfferingRequirement[]
-  cartItems    CartItem[]
+  views              OfferingView[]
+  requirements       OfferingRequirement[]
+  cartItems          CartItem[]
+  /// ⚠️ 2026-11-29 以降はこちらを使う。`ecShippingType` は旧データ用に残してある。
+  shippingMethod     ShopShippingMethod?   @relation(fields: [ecShippingMethodId], references: [id])
+  ecShippingMethodId String?               @map("ec_shipping_method_id")
 
   @@index([memberId])
   @@index([direction])
@@ -2143,6 +2147,11 @@ model Shop {
   /// 選べる時間帯。空なら「指定なし」だけ。
   deliveryTimeSlots   String[] @map("delivery_time_slots")
 
+  /// 送料の計算方法。複数の配送方法が1つのカートに混ざったときの扱い。
+  /// `highest`＝一番高い送料でまとめて発送（1箱）／ `sum`＝配送方法ごとに合算（複数箱）
+  /// ⚠️ STORESの既定は `highest`。合わせてある。
+  shippingCalcMode String @default("highest") @map("shipping_calc_mode")
+
   // ── 決済手段（2026-11-29）──
   /// ⚠️ コンビニ・銀行振込は**入金まで日数がかかる**（延着通知型）。
   ///    在庫を押さえたまま待つことになるので、出店者が選べるようにする。
@@ -2160,15 +2169,46 @@ model Shop {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  member        Member             @relation(fields: [memberId], references: [id], onDelete: Cascade)
-  feePlan       FeePlan?           @relation(fields: [feePlanId], references: [id])
-  shippingRates ShopShippingRate[]
-  carts         Cart[]
-  orders        ShopOrder[]
+  member          Member               @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  feePlan         FeePlan?             @relation(fields: [feePlanId], references: [id])
+  shippingMethods ShopShippingMethod[]
+  shippingRates   ShopShippingRate[]
+  carts           Cart[]
+  orders          ShopOrder[]
 
   @@index([isOpen])
   @@index([reviewStatus])
   @@map("shops")
+}
+
+/// 配送方法。2026-11-29（STORES実査を受けて作り直し）。
+/// ⚠️ 以前は `normal/cool/frozen` の**固定3種**だったが、生産者は「クール便」「大口は路線便」
+///    のように自分で作りたい。STORESも出店者が自由に作る設計だった（ポスト便・宅配便・普通郵便）。
+/// ⚠️ `kind`（温度帯）は残す。同梱できるかの判断と、商品側の既定値に使う。
+model ShopShippingMethod {
+  id     String @id @default(cuid())
+  shopId String @map("shop_id")
+
+  name String // 宅配便 / クール便 / 冷凍便 / 路線便 など、出店者が付ける名前
+  /// 温度帯。normal / cool / frozen。同梱の可否と既定値に使う
+  kind String  @default("normal")
+  note String? // 出店者向けのメモ（お客様には出さない）
+
+  /// この配送方法での発送までの日数。商品側に無ければこれを使う
+  leadTimeDays Int? @map("lead_time_days")
+
+  sortOrder Int     @default(0) @map("sort_order")
+  isActive  Boolean @default(true) @map("is_active")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  shop      Shop               @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  rates     ShopShippingRate[]
+  offerings Offering[]
+
+  @@index([shopId, sortOrder])
+  @@map("shop_shipping_methods")
 }
 
 /// 送料表。都道府県 × 配送区分。
@@ -2179,14 +2219,18 @@ model ShopShippingRate {
   id     String @id @default(cuid())
   shopId String @map("shop_id")
 
-  shippingType  String  @map("shipping_type") // normal / cool / frozen
-  prefecture    String? // null＝全国一律
-  fee           Int // 税込・円
-  freeThreshold Int?    @map("free_threshold") // この金額以上で送料無料
+  /// ⚠️ 2026-11-29 以降は `shippingMethodId` を使う。この列は旧データ用に残してある。
+  shippingType     String  @map("shipping_type")
+  shippingMethodId String? @map("shipping_method_id")
+  prefecture       String? // null＝全国一律
+  fee              Int // 税込・円
+  freeThreshold    Int?    @map("free_threshold") // この金額以上で送料無料
 
-  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  shop   Shop                @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  method ShopShippingMethod? @relation(fields: [shippingMethodId], references: [id], onDelete: Cascade)
 
   @@unique([shopId, shippingType, prefecture])
+  @@index([shippingMethodId])
   @@map("shop_shipping_rates")
 }
 

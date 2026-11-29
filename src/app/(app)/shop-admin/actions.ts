@@ -13,7 +13,7 @@ import { normalizeSlug, validateSlug, canOpenShop } from "@/lib/shop";
 import { SELL_CATEGORY_KEYS, BUSINESS_STATUS_KEYS, ANNUAL_REVENUE_KEYS } from "@/lib/shop-onboarding";
 import { isValidCorporateNumber, normalizeCorporateNumber } from "@/lib/corporate-number";
 import { searchCorporateByName, isHoujinBangouConfigured, type CorporateCandidate } from "@/lib/houjin-bangou";
-import { DEFAULT_DELIVERY_SLOTS } from "@/lib/ec-core";
+import { DEFAULT_DELIVERY_SLOTS, SEED_SHIPPING_METHODS } from "@/lib/ec-core";
 import {
   createConnectAccount,
   createOnboardingLink,
@@ -95,11 +95,20 @@ export async function saveShop(_prev: ActionState, fd: FormData): Promise<Action
     acceptBankTransfer: s(fd.get("acceptBankTransfer")) === "on",
   };
 
-  await prisma.shop.upsert({
+  const existing = await prisma.shop.findUnique({ where: { memberId: m.id }, select: { id: true } });
+  const shop = await prisma.shop.upsert({
     where: { memberId: m.id },
     create: { memberId: m.id, ...data },
     update: data,
   });
+
+  // ⚠️ 初回だけ、配送方法の雛形を入れる。空のままだと送料が1件も設定できず、
+  //    「送料 → 商品 → 決済」の順に進めない（STORESも送料が1番目だった）。
+  if (!existing) {
+    await prisma.shopShippingMethod.createMany({
+      data: SEED_SHIPPING_METHODS.map((sm) => ({ ...sm, shopId: shop.id })),
+    });
+  }
 
   revalidatePath("/shop-admin");
   return { ok: "保存しました。" };

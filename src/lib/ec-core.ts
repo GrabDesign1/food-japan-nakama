@@ -348,3 +348,97 @@ export function isSelectableDeliveryDate(
   t.setHours(0, 0, 0, 0);
   return t >= earliestDeliveryDate(now, leadTimeDays) && t <= latestDeliveryDate(now);
 }
+
+// ── 配送方法ベースの送料計算（2026-11-29。STORES実査を受けて作り直し）──
+//
+// ⚠️ 以前は `normal/cool/frozen` の固定3種だったが、生産者は「クール便」「大口は路線便」
+//    のように自分で配送方法を作りたい。STORESも出店者が自由に作る設計だった。
+// ⚠️ 1つのカートに複数の配送方法が混ざったときの扱いは**出店者が選ぶ**：
+//      highest … 一番高い送料でまとめて発送（1箱）※STORESの既定
+//      sum     … 配送方法ごとに合算（複数箱）
+// ⚠️ 送料の設定が無い地域へは**注文させない**（0円にしない）。
+
+export type ShippingCalcMode = "highest" | "sum";
+
+export type MethodRate = {
+  shippingMethodId: string;
+  prefecture: string | null;
+  fee: number;
+  freeThreshold: number | null;
+};
+
+export type MethodLine = {
+  shippingMethodId: string;
+  /** その配送方法で送る商品の小計（送料無料ラインの判定に使う） */
+  subtotal: number;
+};
+
+export type ShippingResult =
+  | { ok: true; fee: number; perMethod: { shippingMethodId: string; fee: number }[] }
+  | { ok: false; reason: string };
+
+/** 1つの配送方法の送料を引く。都道府県の指定を優先し、無ければ全国一律。 */
+export function rateForMethod(
+  rates: MethodRate[],
+  shippingMethodId: string,
+  prefecture: string,
+  subtotal: number
+): number | null {
+  const mine = rates.filter((r) => r.shippingMethodId === shippingMethodId);
+  const hit =
+    mine.find((r) => r.prefecture === prefecture) ?? mine.find((r) => r.prefecture === null);
+  if (!hit) return null;
+  if (hit.freeThreshold !== null && subtotal >= hit.freeThreshold) return 0;
+  return hit.fee;
+}
+
+/**
+ * カート全体の送料。
+ * ⚠️ 送料無料ラインは**その配送方法ぶんの小計**で判定する。
+ *    カート全体で判定すると、別便の商品を足して無料にできてしまう。
+ */
+export function calcShippingByMethod(
+  lines: MethodLine[],
+  rates: MethodRate[],
+  prefecture: string,
+  mode: ShippingCalcMode
+): ShippingResult {
+  if (lines.length === 0) return { ok: true, fee: 0, perMethod: [] };
+
+  const perMethod: { shippingMethodId: string; fee: number }[] = [];
+  for (const l of lines) {
+    const fee = rateForMethod(rates, l.shippingMethodId, prefecture, l.subtotal);
+    if (fee === null) {
+      return {
+        ok: false,
+        reason: `申し訳ありません。${prefecture}へお届けできない商品がカートに入っています。`,
+      };
+    }
+    perMethod.push({ shippingMethodId: l.shippingMethodId, fee });
+  }
+
+  const fee =
+    mode === "sum"
+      ? perMethod.reduce((s, m) => s + m.fee, 0)
+      : perMethod.reduce((mx, m) => Math.max(mx, m.fee), 0);
+
+  return { ok: true, fee, perMethod };
+}
+
+/** 温度帯。配送方法を作るときの既定値と、同梱の目安に使う。 */
+export const SHIPPING_KINDS = [
+  { key: "normal", label: "常温" },
+  { key: "cool", label: "冷蔵（クール）" },
+  { key: "frozen", label: "冷凍" },
+] as const;
+
+export function shippingKindLabel(key: string | null | undefined): string {
+  return SHIPPING_KINDS.find((k) => k.key === key)?.label ?? "常温";
+}
+
+/** 出店したときに入れておく配送方法の雛形。いきなり空だと送料が設定できない。 */
+export const SEED_SHIPPING_METHODS = [
+  { name: "宅配便", kind: "normal", sortOrder: 0 },
+  { name: "クール便（冷蔵）", kind: "cool", sortOrder: 1 },
+  { name: "冷凍便", kind: "frozen", sortOrder: 2 },
+] as const;

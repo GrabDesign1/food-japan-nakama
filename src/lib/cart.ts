@@ -8,9 +8,10 @@
 import { prisma } from "@/lib/db";
 import {
   calcOrderAmounts,
-  resolveShippingFee,
+  calcShippingByMethod,
   checkPurchasable,
   type OrderAmounts,
+  type ShippingCalcMode,
 } from "@/lib/ec-core";
 import { resolveFeeRates } from "@/lib/ec";
 
@@ -22,6 +23,8 @@ export type CartLine = {
   quantity: number;
   lineTotal: number;
   shippingType: string;
+  /// 配送方法。2026-11-29 以降はこれで送料を引く。未設定の商品は買えない。
+  shippingMethodId: string | null;
   /// ⚠️ 適格請求書は税率ごとの内訳が要る。食品8%・酒類10%。
   taxRate: number;
   /// 発送までの日数。お届け希望日の最短を決めるのに使う。
@@ -76,6 +79,7 @@ export async function listMyCarts(memberId: string): Promise<CartView[]> {
           quantity: it.quantity,
           lineTotal: unit * it.quantity,
           shippingType: o.ecShippingType ?? "normal",
+          shippingMethodId: o.ecShippingMethodId,
           taxRate: o.ecTaxRate,
           leadTimeDays: o.ecLeadTimeDays,
           stock: o.ecStock,
@@ -95,7 +99,7 @@ export async function listMyCarts(memberId: string): Promise<CartView[]> {
     });
 }
 
-export type Quote = OrderAmounts & { planCode: string; shippingType: string };
+export type Quote = OrderAmounts & { planCode: string };
 
 /**
  * 1つの店のカートを、配送先の都道府県つきで見積もる。
@@ -114,29 +118,40 @@ export async function quoteCart(
     return { ok: false, error: first ?? "いまこのカートは購入できません。" };
   }
 
-  // ⚠️ 冷凍と常温が混ざったら、高いほうの区分でまとめる（別便の分割はPhase2）
-  const types = new Set(view.lines.map((l) => l.shippingType));
-  const shippingType = types.has("frozen") ? "frozen" : types.has("cool") ? "cool" : "normal";
-
-  const rates = await prisma.shopShippingRate.findMany({ where: { shopId } });
-  const fee = resolveShippingFee(
-    rates.map((r) => ({
-      shippingType: r.shippingType, prefecture: r.prefecture,
-      fee: r.fee, freeThreshold: r.freeThreshold,
-    })),
-    shippingType,
-    prefecture,
-    view.subtotal
-  );
-  if (fee === null) {
-    return { ok: false, error: `申し訳ありません。${prefecture}へのお届けは、このお店では設定されていません。` };
+  // ⚠️ 配送方法ごとに小計を出す。送料無料ラインは**その配送方法ぶん**で判定するため
+  //    （カート全体で見ると、別便の商品を足して無料にできてしまう）。
+  const bySubtotal = new Map<string, number>();
+  for (const l of view.lines) {
+    if (!l.shippingMethodId) {
+      return { ok: false, error: `「${l.title}」は配送方法が設定されていません。お店にお問い合わせください。` };
+    }
+    bySubtotal.set(l.shippingMethodId, (bySubtotal.get(l.shippingMethodId) ?? 0) + l.lineTotal);
   }
+
+  const [shop, rates] = await Promise.all([
+    prisma.shop.findUnique({ where: { id: shopId }, select: { shippingCalcMode: true } }),
+    prisma.shopShippingRate.findMany({ where: { shopId, shippingMethodId: { not: null } } }),
+  ]);
+
+  const ship = calcShippingByMethod(
+    [...bySubtotal.entries()].map(([shippingMethodId, subtotal]) => ({ shippingMethodId, subtotal })),
+    rates.map((r) => ({
+      shippingMethodId: r.shippingMethodId as string,
+      prefecture: r.prefecture,
+      fee: r.fee,
+      freeThreshold: r.freeThreshold,
+    })),
+    prefecture,
+    (shop?.shippingCalcMode as ShippingCalcMode) ?? "highest"
+  );
+  if (!ship.ok) return { ok: false, error: ship.reason };
+  const fee = ship.fee;
 
   const feeRates = await resolveFeeRates(shopId);
   const amounts = calcOrderAmounts(view.subtotal, fee, feeRates);
   return {
     ok: true,
-    quote: { ...amounts, planCode: feeRates.planCode, shippingType },
+    quote: { ...amounts, planCode: feeRates.planCode },
     lines: view.lines,
   };
 }

@@ -6,7 +6,7 @@ import { getSessionUser } from "@/lib/auth";
 import { getOrCreateMemberForUser } from "@/lib/member";
 import { prisma } from "@/lib/db";
 import { getMyShop } from "@/lib/shop";
-import { shippingTypeLabel } from "@/lib/ec-core";
+import { shippingKindLabel } from "@/lib/ec-core";
 import { btn, eyebrowCls, h1Cls } from "@/lib/ui";
 
 export const metadata = { title: "商品" };
@@ -23,6 +23,7 @@ export default async function ShopItemsPage() {
   // ⚠️ 「売りたい（GIVE）」の出品だけ。探している（WANT）は商品にならない。
   const items = await prisma.offering.findMany({
     where: { memberId: me.id, direction: "GIVE" },
+    include: { shippingMethod: { select: { kind: true, name: true } } },
     orderBy: [{ ecEnabled: "desc" }, { updatedAt: "desc" }],
   });
 
@@ -56,7 +57,7 @@ export default async function ShopItemsPage() {
                     <>
                       ／{o.ecPrice ? yen(o.ecPrice) : "価格未設定"}
                       ／在庫{o.ecStock === null ? "管理なし" : `${o.ecStock}`}
-                      ／{shippingTypeLabel(o.ecShippingType)}
+                      ／{shippingKindLabel(o.shippingMethod?.kind)}
                     </>
                   ) : null}
                 </p>

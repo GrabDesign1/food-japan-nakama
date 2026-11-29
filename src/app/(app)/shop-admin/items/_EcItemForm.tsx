@@ -5,19 +5,23 @@
 
 import { useActionState, useState } from "react";
 import { saveEcItem, type ItemState } from "./actions";
-import { ALLERGENS_MANDATORY, ALLERGENS_RECOMMENDED, SHIPPING_TYPES } from "@/lib/ec-core";
+import { ALLERGENS_MANDATORY, ALLERGENS_RECOMMENDED } from "@/lib/ec-core";
 import { btn, input, h2FormCls } from "@/lib/ui";
 
 export type EcItemInitial = {
   offeringId: string; title: string; isFood: boolean;
   ecEnabled: boolean; ecPrice: string; ecStock: string; ecMinQuantity: string;
-  ecSku: string; ecWeightGram: string; ecShippingType: string; ecLeadTimeDays: string;
+  ecSku: string; ecWeightGram: string; ecShippingMethodId: string; ecLeadTimeDays: string;
   foodName: string; foodIngredients: string; foodAllergens: string[];
   foodNetContent: string; foodBestBefore: string; foodStorage: string;
   foodMaker: string; foodNutrition: string;
 };
 
-export function EcItemForm({ initial }: { initial: EcItemInitial }) {
+export type ShippingMethodOption = { id: string; name: string; kindLabel: string };
+
+export function EcItemForm({
+  initial, methods,
+}: { initial: EcItemInitial; methods: ShippingMethodOption[] }) {
   const [state, action, pending] = useActionState<ItemState, FormData>(saveEcItem, {});
   const [enabled, setEnabled] = useState(initial.ecEnabled);
 
@@ -55,9 +59,20 @@ export function EcItemForm({ initial }: { initial: EcItemInitial }) {
           <F label="商品コード（SKU）">
             <input name="ecSku" defaultValue={initial.ecSku} className={input()} />
           </F>
-          <F label="配送区分" hint="送料表はこの区分ごとに持ちます。">
-            <select name="ecShippingType" defaultValue={initial.ecShippingType || "normal"} className={input()}>
-              {SHIPPING_TYPES.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
+          <F
+            label="配送方法"
+            required={enabled}
+            hint={
+              methods.length === 0
+                ? "配送方法がまだありません。先に「送料」の画面で作ってください。"
+                : "送料はこの配送方法ごとに決まります。「送料」の画面で増やせます。"
+            }
+          >
+            <select name="ecShippingMethodId" defaultValue={initial.ecShippingMethodId} className={input()}>
+              <option value="">選んでください</option>
+              {methods.map((m) => (
+                <option key={m.id} value={m.id}>{m.name}（{m.kindLabel}）</option>
+              ))}
             </select>
           </F>
           <F label="発送までの日数" hint="例：3（ご注文から3日以内に発送）">

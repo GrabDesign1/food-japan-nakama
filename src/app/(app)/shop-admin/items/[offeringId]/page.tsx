@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { getOrCreateMemberForUser } from "@/lib/member";
 import { prisma } from "@/lib/db";
+import { shippingKindLabel } from "@/lib/ec-core";
 import { isFoodCategory } from "@/lib/offering-taxonomy";
 import { eyebrowCls, h1Cls } from "@/lib/ui";
 import { EcItemForm } from "../_EcItemForm";
@@ -20,6 +21,11 @@ export default async function EcItemPage({ params }: { params: Promise<{ offerin
   const o = await prisma.offering.findFirst({ where: { id: offeringId, memberId: me.id } });
   if (!o) notFound();
 
+  const methods = await prisma.shopShippingMethod.findMany({
+    where: { shop: { memberId: me.id }, isActive: true },
+    orderBy: { sortOrder: "asc" },
+  });
+
   const str = (v: number | null) => (v === null || v === undefined ? "" : String(v));
 
   return (
@@ -35,6 +41,7 @@ export default async function EcItemPage({ params }: { params: Promise<{ offerin
 
       <div className="mt-8">
         <EcItemForm
+          methods={methods.map((m) => ({ id: m.id, name: m.name, kindLabel: shippingKindLabel(m.kind) }))}
           initial={{
             offeringId: o.id,
             title: o.title,
@@ -45,7 +52,7 @@ export default async function EcItemPage({ params }: { params: Promise<{ offerin
             ecMinQuantity: str(o.ecMinQuantity),
             ecSku: o.ecSku ?? "",
             ecWeightGram: str(o.ecWeightGram),
-            ecShippingType: o.ecShippingType ?? "normal",
+            ecShippingMethodId: o.ecShippingMethodId ?? "",
             ecLeadTimeDays: str(o.ecLeadTimeDays),
             foodName: o.foodName ?? "",
             foodIngredients: o.foodIngredients ?? "",

@@ -41,6 +41,16 @@ export async function saveEcItem(_prev: ItemState, fd: FormData): Promise<ItemSt
 
   const allergens = ALLERGENS_28.filter((a) => fd.getAll("foodAllergens").includes(a));
 
+  // ⚠️ 自分の店の配送方法しか選べない
+  const rawMethodId = s(fd.get("ecShippingMethodId"));
+  const shippingMethodId = rawMethodId
+    ? (await prisma.shopShippingMethod.findFirst({
+        where: { id: rawMethodId, shop: { memberId: me.id } },
+        select: { id: true },
+      }))?.id ?? null
+    : null;
+  if (rawMethodId && !shippingMethodId) return { error: "その配送方法は選べません。" };
+
   const food = {
     foodName: s(fd.get("foodName")) || null,
     foodIngredients: s(fd.get("foodIngredients")) || null,
@@ -55,6 +65,10 @@ export async function saveEcItem(_prev: ItemState, fd: FormData): Promise<ItemSt
     const shop = await prisma.shop.findUnique({ where: { memberId: me.id } });
     if (!shop) return { error: "先にお店をつくってください。" };
     if (price === null || price <= 0) return { error: "販売価格を入れてください。" };
+    // ⚠️ 配送方法が無いと送料が引けない＝カートで詰む。販売開始の前に必須。
+    if (!shippingMethodId) {
+      return { error: "配送方法を選んでください。まだ無ければ「送料」の画面で作れます。" };
+    }
     if (minQty !== null && minQty < 1) return { error: "最小注文数は1以上にしてください。" };
 
     if (isFoodCategory(offering.category)) {
@@ -85,7 +99,7 @@ export async function saveEcItem(_prev: ItemState, fd: FormData): Promise<ItemSt
       ecMinQuantity: minQty,
       ecSku: s(fd.get("ecSku")) || null,
       ecWeightGram: n(fd.get("ecWeightGram")),
-      ecShippingType: s(fd.get("ecShippingType")) || "normal",
+      ecShippingMethodId: shippingMethodId,
       ecLeadTimeDays: n(fd.get("ecLeadTimeDays")),
       foodAllergens: allergens,
       ...food,
