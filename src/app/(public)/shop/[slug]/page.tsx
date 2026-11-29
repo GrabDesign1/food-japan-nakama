@@ -31,7 +31,8 @@ export default async function ShopPage({ params }: { params: Promise<{ slug: str
 
   const [items, volumeRules] = await Promise.all([
     prisma.offering.findMany({
-      where: { memberId: shop.memberId, ecEnabled: true, isPublic: true },
+      // ⚠️ お店の棚にも「売りたい（GIVE）」だけ並べる。
+      where: { memberId: shop.memberId, direction: "GIVE", ecEnabled: true, isPublic: true },
       include: { shippingMethod: { select: { kind: true, name: true } } },
       orderBy: { updatedAt: "desc" },
     }),

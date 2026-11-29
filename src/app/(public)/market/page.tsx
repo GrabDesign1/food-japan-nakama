@@ -8,7 +8,10 @@ import type { Metadata } from "next";
 import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { PREFECTURES } from "@/lib/member-taxonomy";
+import type { Prisma } from "@/generated/prisma/client";
 import { MARCHE_CATEGORIES, marcheCategoryLabel } from "@/lib/marche-taxonomy";
+import { marcheBuyableWhere, marcheNegotiableWhere } from "@/lib/marche-query";
+import { formatAmount } from "@/lib/offering-taxonomy";
 import { MarcheHeader } from "../_marche/MarcheHeader";
 import { MarcheItemCard, type MarcheItem } from "../_marche/MarcheItemCard";
 
@@ -30,17 +33,16 @@ export default async function MarketPage({ searchParams }: { searchParams: Promi
   const q = (sp.q ?? "").trim().slice(0, 60);
   const sort = sp.sort === "price_asc" || sp.sort === "price_desc" ? sp.sort : "new";
 
-  const where = {
-    ecEnabled: true,
-    isPublic: true,
-    ecPrice: { not: null },
-    member: {
-      shop: { isOpen: true },
-      ...(pref ? { prefecture: pref } : {}),
-    },
+  // ⚠️⚠️ 公開の条件は src/lib/marche-query.ts に集約。ここに直接書かないこと。
+  // ⚠️ 売り場（cat）での絞り込みは、いま買えるものにしか効かない。
+  //    台帳の「売りたい」には ecMarcheCategory が入っていないため、
+  //    売り場を選んだときは商談ぶんを出さない（嘘の0件を出すより正直）。
+  const where: Prisma.OfferingWhereInput = {
+    ...marcheBuyableWhere,
+    member: { status: "APPROVED", shop: { isOpen: true }, ...(pref ? { prefecture: pref } : {}) },
     ...(cat ? { ecMarcheCategory: cat } : {}),
     // ⚠️ 大文字小文字を無視。日本語では効かないが、ローマ字の商品名で効く。
-    ...(q ? { OR: [{ title: { contains: q, mode: "insensitive" as const } }, { description: { contains: q, mode: "insensitive" as const } }] } : {}),
+    ...(q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, { description: { contains: q, mode: "insensitive" } }] } : {}),
   };
 
   // ⚠️⚠️ **産地は「商品がある県」だけ出す。**
@@ -48,16 +50,13 @@ export default async function MarketPage({ searchParams }: { searchParams: Promi
   //    肝心の商品が画面の外へ追い出された（実測）。0件の県を出す意味はない。
   //    ⚠️ 産地の集計は「売り場・検索語」だけで絞る（産地自身では絞らない）。
   //       いま選んでいる県で絞ると、他県に移れなくなる。
-  const prefFacetWhere = {
-    ecEnabled: true,
-    isPublic: true,
-    ecPrice: { not: null },
-    member: { shop: { isOpen: true } },
+  const prefFacetWhere: Prisma.OfferingWhereInput = {
+    ...marcheBuyableWhere,
     ...(cat ? { ecMarcheCategory: cat } : {}),
-    ...(q ? { OR: [{ title: { contains: q, mode: "insensitive" as const } }, { description: { contains: q, mode: "insensitive" as const } }] } : {}),
+    ...(q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, { description: { contains: q, mode: "insensitive" } }] } : {}),
   };
 
-  const [items, total, facetRows] = await Promise.all([
+  const [items, total, facetRows, negotiables] = await Promise.all([
     prisma.offering.findMany({
       where,
       select: {
@@ -72,6 +71,24 @@ export default async function MarketPage({ searchParams }: { searchParams: Promi
     }),
     prisma.offering.count({ where }),
     prisma.offering.groupBy({ by: ["memberId"], where: prefFacetWhere, _count: true }),
+    // ⚠️⚠️ 台帳の「売りたい」も出す。出さないと、出品設定の済んだぶんしか並ばず空に見える。
+    //    ⚠️ 売り場を選んでいるときは出さない（商談ぶんに売り場が入っていないため）。
+    cat
+      ? Promise.resolve([])
+      : prisma.offering.findMany({
+          where: {
+            ...marcheNegotiableWhere,
+            ...(pref ? { member: { status: "APPROVED", prefecture: pref } } : {}),
+            ...(q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, { description: { contains: q, mode: "insensitive" } }] } : {}),
+          },
+          select: {
+            id: true, title: true, imageUrls: true,
+            amountValue: true, amountUnit: true, amountPeriod: true, amountText: true,
+            member: { select: { name: true, prefecture: true } },
+          },
+          orderBy: { updatedAt: "desc" },
+          take: 60,
+        }),
   ]);
 
   // groupBy は memberId までしか取れないので、都道府県はここで寄せる。
@@ -100,6 +117,19 @@ export default async function MarketPage({ searchParams }: { searchParams: Promi
     shopName: o.member.shop?.name ?? "",
     shopSlug: o.member.shop?.slug ?? "",
     prefecture: o.member.prefecture,
+  }));
+
+  const negotiableCards: MarcheItem[] = negotiables.map((o) => ({
+    id: o.id,
+    title: o.title,
+    image: o.imageUrls[0] ?? null,
+    price: null,
+    stock: null,
+    shopName: o.member.name,
+    shopSlug: "",
+    prefecture: o.member.prefecture,
+    negotiable: true,
+    amount: formatAmount(o),
   }));
 
   /** いまの条件に1つだけ差し替えたURLを作る。⚠️ 他の条件を落とさない。 */
@@ -162,7 +192,7 @@ export default async function MarketPage({ searchParams }: { searchParams: Promi
 
         {/* ── 商品 ───────────────────────────────── */}
         <div className="mt-8">
-          {cards.length === 0 ? (
+          {cards.length === 0 && negotiableCards.length === 0 ? (
             <div className="rounded-[12px] border border-dashed border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] p-10 text-center">
               <p className="text-[14px] text-[var(--md-sys-color-on-surface)]">
                 {conditions.length > 0 ? "この条件に合う商品はありませんでした。" : "いま並んでいる商品はありません。"}
@@ -180,13 +210,35 @@ export default async function MarketPage({ searchParams }: { searchParams: Promi
               </Link>
             </div>
           ) : (
-            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-              {cards.map((i) => (
-                <li key={i.id}>
-                  <MarcheItemCard item={i} />
-                </li>
-              ))}
-            </ul>
+            <>
+              {cards.length > 0 ? (
+                <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                  {cards.map((i) => (
+                    <li key={i.id}>
+                      <MarcheItemCard item={i} />
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+
+              {negotiableCards.length > 0 ? (
+                <section className={cards.length > 0 ? "mt-10" : ""}>
+                  <h2 className="text-[16px] font-bold text-[var(--md-sys-color-on-surface)]">
+                    事業者どうしの取引
+                  </h2>
+                  <p className="mt-1 text-[12px] text-[var(--md-sys-color-on-surface-variant)]">
+                    事業者さま向けです。カートでは購入できません。お問い合わせから話を始めてください。
+                  </p>
+                  <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                    {negotiableCards.map((i) => (
+                      <li key={i.id}>
+                        <MarcheItemCard item={i} />
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ) : null}
+            </>
           )}
         </div>
       </div>

@@ -15,7 +15,9 @@ import Image from "next/image";
 import type { Metadata } from "next";
 import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { MARCHE_CATEGORIES } from "@/lib/marche-taxonomy";
+import { MARCHE_CATEGORIES, guessMarcheCategory } from "@/lib/marche-taxonomy";
+import { marcheBuyableWhere, marcheVisibleWhere, marcheNegotiableWhere } from "@/lib/marche-query";
+import { formatAmount } from "@/lib/offering-taxonomy";
 import { describeVolumeRule } from "@/lib/discount";
 import { MarcheHeader } from "./_marche/MarcheHeader";
 import { MarcheLogo } from "./_marche/MarcheLogo";
@@ -33,11 +35,12 @@ export const revalidate = 300;
 export default async function MarchePage() {
   const su = await getSessionUser();
 
-  const openShopFilter = { member: { shop: { isOpen: true } } } as const;
+  // ⚠️⚠️ 公開の条件は `src/lib/marche-query.ts` に集約してある。ここに直接書かないこと
+  //    （isPublic だけで引いて visibility と会員の承認確認が抜けた事故があった）。
 
-  const [items, shops, prefRows, catRows, volumeRules] = await Promise.all([
+  const [items, shops, prefRows, catRows, negotiables, volumeRules] = await Promise.all([
     prisma.offering.findMany({
-      where: { ecEnabled: true, isPublic: true, ecPrice: { not: null }, ...openShopFilter },
+      where: marcheBuyableWhere,
       select: {
         id: true, title: true, imageUrls: true, ecPrice: true, ecStock: true,
         member: { select: { prefecture: true, shop: { select: { slug: true, name: true } } } },
@@ -56,13 +59,32 @@ export default async function MarchePage() {
     }),
     prisma.offering.groupBy({
       by: ["memberId"],
-      where: { ecEnabled: true, isPublic: true, ecPrice: { not: null }, ...openShopFilter },
+      where: marcheVisibleWhere,
       _count: true,
     }),
-    prisma.offering.groupBy({
-      by: ["ecMarcheCategory"],
-      where: { ecEnabled: true, isPublic: true, ecPrice: { not: null }, ...openShopFilter },
-      _count: true,
+    // ⚠️⚠️ **売り場の件数は groupBy では出せない。**
+    //    台帳の「売りたい」には `ecMarcheCategory` が入っていない（出品設定で初めて付く）。
+    //    groupBy だと全部 null に寄り、12枚の棚が全部「準備中」になって死んだ店に見える。
+    //    未設定ぶんは商品名から売り場を推測して数える。
+    // ⚠️ 推測はその場の表示だけ。DBには書かない（出店者が選び直せる余地を残す）。
+    // ⚠️ 全件をメモリに載せるので上限を切る。数が増えたら ecMarcheCategory の
+    //    一括設定に切り替えること。
+    prisma.offering.findMany({
+      where: marcheVisibleWhere,
+      select: { ecMarcheCategory: true, title: true, category: true },
+      take: 500,
+    }),
+    // ⚠️⚠️ **台帳の「売りたい」も並べる。** 出品設定まで済んだ数件しか出さないと
+    //    マルシェが空に見える（実際に空だった）。買えるものとは分けて「商談」と示す。
+    prisma.offering.findMany({
+      where: marcheNegotiableWhere,
+      select: {
+        id: true, title: true, imageUrls: true, category: true,
+        amountValue: true, amountUnit: true, amountPeriod: true, amountText: true,
+        member: { select: { name: true, prefecture: true } },
+      },
+      orderBy: { updatedAt: "desc" },
+      take: 18,
     }),
     prisma.shopDiscount.findMany({
       where: {
@@ -98,8 +120,25 @@ export default async function MarchePage() {
   }
   const prefectures = [...byPref.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12);
 
-  const countByCat = new Map(catRows.map((r) => [r.ecMarcheCategory ?? "", r._count]));
-  const totalItems = [...countByCat.values()].reduce((a, b) => a + b, 0);
+  const countByCat = new Map<string, number>();
+  for (const r of catRows) {
+    const key = r.ecMarcheCategory ?? guessMarcheCategory(r.title, r.category) ?? "";
+    if (!key) continue;
+    countByCat.set(key, (countByCat.get(key) ?? 0) + 1);
+  }
+
+  const negotiableCards: MarcheItem[] = negotiables.map((o) => ({
+    id: o.id,
+    title: o.title,
+    image: o.imageUrls[0] ?? null,
+    price: null,
+    stock: null,
+    shopName: o.member.name,
+    shopSlug: "",
+    prefecture: o.member.prefecture,
+    negotiable: true,
+    amount: formatAmount(o),
+  }));
 
   const cards: MarcheItem[] = items.map((o) => ({
     id: o.id,
@@ -133,8 +172,11 @@ export default async function MarchePage() {
               href="/market"
               className="inline-flex items-center rounded-full bg-[var(--md-sys-color-primary)] px-6 py-3 text-[14px] font-bold text-[var(--md-sys-color-on-primary)] hover:opacity-90"
             >
+              {/* ⚠️ 件数は「いま買えるもの」だけを数える。
+                  事業者向け（お問い合わせ）のぶんを混ぜて「商品◯件」と出すと、
+                  押した人が1つも買えずに戻ることになる。 */}
               ぜんぶの商品を見る
-              {totalItems > 0 ? <span className="ml-1 opacity-80">（{totalItems}）</span> : null}
+              {cards.length > 0 ? <span className="ml-1 opacity-80">（{cards.length}）</span> : null}
             </Link>
             <Link
               href="/business"
@@ -178,9 +220,9 @@ export default async function MarchePage() {
         >
           {cards.length === 0 ? (
             <Empty
-              title="いま並んでいる商品はありません。"
-              body="出店の準備が進んでいます。生産者の方は無料で出店できます（売れたときだけ手数料）。"
-              cta={{ href: "/business", label: "出店について見る" }}
+              title="いますぐ買える商品はまだありません。"
+              body="出店の準備が進んでいます。下の「事業者どうしの取引」は、いまでもお問い合わせいただけます。"
+              cta={{ href: "/listings?type=give", label: "事業者向けの取引を見る" }}
             />
           ) : (
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
@@ -192,6 +234,23 @@ export default async function MarchePage() {
             </ul>
           )}
         </Section>
+
+        {/* ── 商談で取引するもの（台帳の「売りたい」）───────────── */}
+        {negotiableCards.length > 0 ? (
+          <Section
+            title="事業者どうしの取引"
+            note="業務用の大口、規格外品、余剰品など。こちらは事業者さま向けで、カートでは購入できません。お問い合わせから話を始めてください。"
+            more={{ href: "/listings?type=give", label: "ぜんぶ見る" }}
+          >
+            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+              {negotiableCards.map((i) => (
+                <li key={i.id}>
+                  <MarcheItemCard item={i} />
+                </li>
+              ))}
+            </ul>
+          </Section>
+        ) : null}
 
         {/* ── まとめ買い ─────────────────────────── */}
         {volumeRules.length > 0 ? (

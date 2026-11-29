@@ -21,7 +21,15 @@ const yen = (n: number) => `${n.toLocaleString()}円`;
 
 async function load(id: string) {
   return prisma.offering.findFirst({
-    where: { id, ecEnabled: true, isPublic: true, ecPrice: { not: null }, member: { shop: { isOpen: true } } },
+    // ⚠️ 「探している（WANT）」の掲載は商品ページを持たない。URLを直打ちされても404にする。
+    where: {
+      id,
+      direction: "GIVE",
+      ecEnabled: true,
+      isPublic: true,
+      ecPrice: { not: null },
+      member: { shop: { isOpen: true } },
+    },
     include: {
       member: {
         select: {
