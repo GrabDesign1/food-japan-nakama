@@ -1,0 +1,49 @@
+#!/bin/sh
+# 本番反映の記録を書かずに push するのを止める（2026-11-29）。
+#
+# ⚠️⚠️ **記憶に頼らない。** 「push したら CLAUDE.md の『本番反映の記録』に1行足す」
+#    というルールを何度も忘れた（2026-11-29 に4回ぶん抜けているのをユーザーに指摘された）。
+#    人が覚える代わりに、ここで止める。
+#
+# 有効にする（1回だけ）:
+#     git config core.hooksPath githooks
+#
+# 判定：これから push するコミットの中に、CLAUDE.md へ
+#       日付つきの行（| 2026-11-29 | …）を足した変更があるか。
+# 逃げ道：どうしても止めたくないときは  git push --no-verify
+#         （⚠️ 使ったら、あとで必ず記録を足すこと）
+
+remote_ref=$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null)
+if [ -z "$remote_ref" ]; then
+  exit 0   # 上流が無い（初回 push など）は素通し
+fi
+
+range="$remote_ref..HEAD"
+if [ -z "$(git rev-list "$range" 2>/dev/null)" ]; then
+  exit 0   # 送るコミットが無い
+fi
+
+if git diff "$range" -- CLAUDE.md | grep -qE '^\+\| 20[0-9][0-9]-[0-9][0-9]-[0-9][0-9] \|'; then
+  exit 0
+fi
+
+cat >&2 <<'MSG'
+
+  ✋ push を止めました。
+
+     CLAUDE.md の「本番反映の記録」に、今回の行がありません。
+
+     表の末尾に1行足してください:
+       | 日付 | `commit` | 上げたもの | DBマイグレーション |
+
+     例:
+       | 2026-11-29 | `abc1234` | 出品の導線を整える | なし |
+
+     ⚠️ コミットしただけの状態と、本番に出ている状態は別物です。
+        あとから思い出して書くのは無理でした（実際に4回ぶん抜けました）。
+
+     書いたら、もう一度 push してください。
+     どうしても今すぐ送るなら:  git push --no-verify
+
+MSG
+exit 1
