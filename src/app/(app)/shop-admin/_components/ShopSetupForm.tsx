@@ -37,7 +37,8 @@ type Props = {
 export function ShopSetupForm({ initial, suggest }: Props) {
   const [state, action, pending] = useActionState<ActionState, FormData>(saveShop, {});
   const [step, setStep] = useState<1 | 2>(1);
-  const [cats, setCats] = useState<string[]>(initial.sellCategories);
+  // ⚠️ 配列が undefined でも落とさない。ここで落ちると出店画面が丸ごと真っ白になる。
+  const [cats, setCats] = useState<string[]>(initial.sellCategories ?? []);
   const [agreed, setAgreed] = useState(false);
   // ⚠️ 法人番号から流し込むので、特商法の3欄は制御する
   const [legalName, setLegalName] = useState(initial.legalName || suggest.name);
@@ -223,7 +224,7 @@ export function ShopSetupForm({ initial, suggest }: Props) {
                 {DEFAULT_DELIVERY_SLOTS.map((slot) => (
                   <label key={slot} className="flex items-center gap-1.5 text-[13px] text-[var(--ink-2)]">
                     <input type="checkbox" name="deliveryTimeSlots" value={slot}
-                      defaultChecked={initial.deliveryTimeSlots.includes(slot)} className="h-3.5 w-3.5" />
+                      defaultChecked={(initial.deliveryTimeSlots ?? []).includes(slot)} className="h-3.5 w-3.5" />
                     {slot}
                   </label>
                 ))}
