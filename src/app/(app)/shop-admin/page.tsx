@@ -27,11 +27,12 @@ export default async function ShopAdminPage() {
 
   if (!shop) return <NotYet />;
 
-  const [dash, rates, ecItems, risk] = await Promise.all([
+  const [dash, rates, ecItems, risk, discountCount] = await Promise.all([
     getShopDashboard(shop.id),
     resolveFeeRates(shop.id),
     prisma.offering.count({ where: { memberId: me.id, ecEnabled: true } }),
     getShopRisk(shop.id),
+    prisma.shopDiscount.count({ where: { shopId: shop.id, isActive: true } }),
   ]);
   const gate = canOpenShop(shop);
 
@@ -147,6 +148,11 @@ export default async function ShopAdminPage() {
         <Tile href="/shop-admin/orders" title="注文" body={dash.unshipped > 0 ? `未発送が${dash.unshipped}件あります` : "受注と発送の登録"} />
         <Tile href="/ledger?mine=1" title={`商品（${ecItems}件）`} body="台帳の出品に「ネットで売る」を立てる" />
         <Tile href="/shop-admin/shipping" title="送料" body={shop.shippingRates.length === 0 ? "まだ設定されていません" : `${shop.shippingRates.length}件の設定`} />
+        <Tile
+          href="/shop-admin/discounts"
+          title="クーポン・まとめて割"
+          body={discountCount === 0 ? "まとめ買いで安くする・クーポンを配る" : `${discountCount}件の値引き`}
+        />
         <Tile href="/shop-admin/setup" title="お店の情報" body="名前・紹介・特商法の表記" />
       </section>
 

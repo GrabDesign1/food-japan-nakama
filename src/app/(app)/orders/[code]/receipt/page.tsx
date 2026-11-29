@@ -42,6 +42,9 @@ export default async function ReceiptPage({ params }: { params: Promise<{ code: 
     items: o.items.map((i) => ({ lineTotal: i.lineTotal, taxRate: i.taxRateSnapshot })),
     shippingFee: o.shippingFee,
     buyerFeeAmount: o.buyerFeeAmount,
+    // ⚠️ 値引きは税率ごとに按分して引く。8%の食品と10%の品が混ざるカートで、
+    //    どちらから引くかで消費税額が変わるため（適格請求書の要件）。
+    discountAmount: o.discountAmount,
   });
 
   // 登録番号は**登記から引いた法人番号**を正とする。手入力のinvoiceRegNoは使わない。
@@ -99,6 +102,18 @@ export default async function ReceiptPage({ params }: { params: Promise<{ code: 
                 <td className="py-2 text-right text-[var(--ink-2)]">{yen(i.lineTotal)}</td>
               </tr>
             ))}
+            {o.discountAmount > 0 ? (
+              <tr className="border-b border-[var(--line-soft)]">
+                <td className="py-2 text-[var(--ink)]">
+                  値引き
+                  {o.discountNote ? (
+                    <span className="ml-1 text-[12px] text-[var(--muted)]">（{o.discountNote}）</span>
+                  ) : null}
+                </td>
+                <td className="py-2 text-right text-[var(--ink-2)]">1</td>
+                <td className="py-2 text-right text-[var(--ink-2)]">−{yen(o.discountAmount)}</td>
+              </tr>
+            ) : null}
             {o.shippingFee > 0 ? (
               <tr className="border-b border-[var(--line-soft)]">
                 <td className="py-2 text-[var(--ink)]">送料</td>

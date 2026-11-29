@@ -8,6 +8,8 @@
 import { prisma } from "@/lib/db";
 import {
   SEED_FEE_PLANS,
+  FEE_PLAN_WHOLESALE,
+  type PurchaseMode,
   calcOrderAmounts,
   type FeeRates,
   type OrderAmounts,
@@ -46,7 +48,29 @@ export async function seedFeePlans(): Promise<{ created: number; skipped: number
  *    ③まで落ちるのは「DBのシードがまだ」の初回だけ。ここで例外を投げると
  *    出店者が1円も売れなくなるので、落ちても止めない。
  */
-export async function resolveFeeRates(shopId: string): Promise<FeeRates & { planCode: string }> {
+export async function resolveFeeRates(
+  shopId: string,
+  /** 2026-11-29：小売（マルシェ）か卸か。料率はこれで変わる。 */
+  mode: PurchaseMode = "retail"
+): Promise<FeeRates & { planCode: string }> {
+  // ⚠️⚠️ **卸の注文は、店のプラン設定より「卸プラン」が優先する。**
+  //    買い手手数料0%・売り手10%は卸という取引の性質に対する料率であって、
+  //    店ごとの交渉結果ではない。ここで店のプランを優先すると、
+  //    バイヤーの発注書に購入手数料が乗って経理が通らなくなる。
+  if (mode === "wholesale") {
+    const w = await prisma.feePlan.findFirst({
+      where: { code: FEE_PLAN_WHOLESALE.code, isActive: true },
+    });
+    if (w) {
+      return { buyerFeeRate: w.buyerFeeRate, sellerFeeRate: w.sellerFeeRate, planCode: w.code };
+    }
+    return {
+      buyerFeeRate: FEE_PLAN_WHOLESALE.buyerFeeRate,
+      sellerFeeRate: FEE_PLAN_WHOLESALE.sellerFeeRate,
+      planCode: FEE_PLAN_WHOLESALE.code,
+    };
+  }
+
   const shop = await prisma.shop.findUnique({
     where: { id: shopId },
     select: { feePlan: true },

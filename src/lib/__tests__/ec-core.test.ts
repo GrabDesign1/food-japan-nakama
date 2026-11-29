@@ -7,6 +7,12 @@ import {
   formatRate,
   FEE_PLAN_STANDARD,
   FEE_PLAN_WHOLESALE,
+  allocateByTaxRate,
+  unitPriceFor,
+  canBuyIn,
+  minQuantityFor,
+  canSeeWholesalePrice,
+  wholesaleDiscountPercent,
 } from "../ec-core";
 
 const STD = { buyerFeeRate: 500, sellerFeeRate: 1500 };   // 産直 5% / 15%
@@ -332,5 +338,110 @@ describe("calcShippingByMethod：計算方法を出店者が選ぶ", () => {
     const r = calcShippingByMethod([], RATES, "愛知県", "highest");
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.fee).toBe(0);
+  });
+});
+
+// ── 値引きの税率按分（2026-11-29）─────────────────────────
+describe("allocateByTaxRate（値引きを税率ごとに按分）", () => {
+  it("⚠️ 按分の合計は、必ず値引き額とぴったり一致する（1円もずらさない）", () => {
+    const items = [
+      { lineTotal: 3333, taxRate: 8 },
+      { lineTotal: 6667, taxRate: 10 },
+    ];
+    for (const off of [1, 7, 333, 1000, 3333, 9999]) {
+      const m = allocateByTaxRate(items, off);
+      expect([...m.values()].reduce((a, b) => a + b, 0)).toBe(off);
+    }
+  });
+
+  it("税率が1つなら全部そこに乗る", () => {
+    const m = allocateByTaxRate([{ lineTotal: 5000, taxRate: 8 }], 1200);
+    expect(m.get(8)).toBe(1200);
+  });
+
+  it("値引きが対象額を超えても、対象額までしか引かない", () => {
+    const m = allocateByTaxRate([{ lineTotal: 1000, taxRate: 8 }], 99999);
+    expect(m.get(8)).toBe(1000);
+  });
+
+  it("値引き0なら空", () => {
+    expect(allocateByTaxRate([{ lineTotal: 1000, taxRate: 8 }], 0).size).toBe(0);
+  });
+
+  it("⚠️ 8%と10%が混ざった領収書で、値引き後も税額が税率ごとに正しく出る", () => {
+    const r = buildReceipt({
+      items: [
+        { lineTotal: 10800, taxRate: 8 }, // 食品
+        { lineTotal: 11000, taxRate: 10 }, // 雑貨
+      ],
+      shippingFee: 880,
+      buyerFeeAmount: 1090,
+      discountAmount: 2000,
+    });
+    // 合計＝21800 − 2000 ＋ 880 ＋ 1090
+    expect(r.total).toBe(21770);
+    // 税率ごとの区分が残っていること（インボイスの要件）
+    expect(r.buckets.map((b) => b.taxRate).sort((a, b) => a - b)).toEqual([8, 10]);
+    for (const b of r.buckets) {
+      expect(b.excludingTax + b.tax).toBe(b.includingTax);
+    }
+    expect(r.buckets.reduce((s, b) => s + b.includingTax, 0)).toBe(r.total);
+  });
+
+  it("値引きを渡さない従来の呼び方でも壊れない", () => {
+    const r = buildReceipt({
+      items: [{ lineTotal: 10800, taxRate: 8 }],
+      shippingFee: 0,
+      buyerFeeAmount: 0,
+    });
+    expect(r.total).toBe(10800);
+  });
+});
+
+// ── 小売と卸の二本立て（2026-11-29）─────────────────────────
+describe("小売（マルシェ）と卸", () => {
+  const both = { ecPrice: 1000, ecWholesalePrice: 700, ecMinQuantity: 10 };
+  const retailOnly = { ecPrice: 1000, ecWholesalePrice: null, ecMinQuantity: null };
+  const wholesaleOnly = { ecPrice: null, ecWholesalePrice: 700, ecMinQuantity: 20 };
+
+  it("モードごとに単価が切り替わる", () => {
+    expect(unitPriceFor(both, "retail")).toBe(1000);
+    expect(unitPriceFor(both, "wholesale")).toBe(700);
+  });
+
+  it("⚠️ 承認されていない人は、卸価格が入っていても卸で買えない", () => {
+    expect(canBuyIn(both, "wholesale", false)).toBe(false);
+    expect(canBuyIn(both, "wholesale", true)).toBe(true);
+  });
+
+  it("⚠️ 承認されていても、卸価格が無い商品は卸で買えない（小売価格を卸値にしない）", () => {
+    expect(canBuyIn(retailOnly, "wholesale", true)).toBe(false);
+  });
+
+  it("卸専用の商品はマルシェに出ない", () => {
+    expect(canBuyIn(wholesaleOnly, "retail", true)).toBe(false);
+    expect(unitPriceFor(wholesaleOnly, "retail")).toBeNull();
+  });
+
+  it("価格が0や未設定なら買えない", () => {
+    expect(unitPriceFor({ ecPrice: 0, ecWholesalePrice: null, ecMinQuantity: null }, "retail")).toBeNull();
+  });
+
+  it("最小ロットは卸のときだけ効く", () => {
+    expect(minQuantityFor(both, "retail")).toBe(1);
+    expect(minQuantityFor(both, "wholesale")).toBe(10);
+    expect(minQuantityFor(retailOnly, "wholesale")).toBe(1);
+  });
+
+  it("⚠️ 卸価格を見せてよいのは承認済みの人だけ", () => {
+    expect(canSeeWholesalePrice(false)).toBe(false);
+    expect(canSeeWholesalePrice(true)).toBe(true);
+  });
+
+  it("卸の割安率を出す。小売より高い・同じなら出さない", () => {
+    expect(wholesaleDiscountPercent(both)).toBe(30);
+    expect(wholesaleDiscountPercent(retailOnly)).toBeNull();
+    expect(wholesaleDiscountPercent({ ecPrice: 700, ecWholesalePrice: 700, ecMinQuantity: null })).toBeNull();
+    expect(wholesaleDiscountPercent({ ecPrice: 700, ecWholesalePrice: 900, ecMinQuantity: null })).toBeNull();
   });
 });

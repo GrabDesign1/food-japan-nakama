@@ -243,14 +243,19 @@ export default async function OfferingDetailPage({
       offering.ecPrice &&
       offering.member.shop?.isOpen &&
       offering.member.shop.stripeChargesEnabled ? (
+        /* ⚠️⚠️ 卸価格は**承認バイヤーでなければサーバー側で null にして渡す**。
+           クライアントで隠すだけでは、HTMLを見れば卸値が読めてしまう。 */
         <AddToCart
           offeringId={offering.id}
           price={offering.ecPrice}
           stock={offering.ecStock}
-          minQuantity={offering.ecMinQuantity}
+          minQuantity={null}
           shopSlug={offering.member.shop.slug}
           shopName={offering.member.shop.name}
           isMine={isOwner}
+          canSeeWholesale={member.wholesaleApprovedAt != null}
+          wholesalePrice={member.wholesaleApprovedAt != null ? offering.ecWholesalePrice : null}
+          wholesaleMinQuantity={member.wholesaleApprovedAt != null ? offering.ecMinQuantity : null}
         />
       ) : isOwner ? (
         <Link

@@ -9,6 +9,7 @@ type Order = {
   shipName: string; shipPostalCode: string; shipPrefecture: string;
   shipAddress: string; shipPhone: string; shipNote: string | null;
   subtotal: number; shippingFee: number; payoutAmount: number; sellerFeeAmount: number;
+  discountAmount: number; discountNote: string | null;
   items: { title: string; quantity: number; lineTotal: number }[];
   trackingCarrier: string | null; trackingNumber: string | null;
   desiredDelivery: string | null;
@@ -45,7 +46,13 @@ export function OrderRow({ order }: { order: Order }) {
       </ul>
 
       <p className="mt-2 text-[13px] text-[var(--ink-2)]">
-        商品 {yen(order.subtotal)} ＋ 送料 {yen(order.shippingFee)} − 手数料 {yen(order.sellerFeeAmount)} ＝
+        商品 {yen(order.subtotal)}
+        {order.discountAmount > 0 ? (
+          <span className="text-[var(--muted)]">
+            （{order.discountNote ?? "値引き"} −{yen(order.discountAmount)} 適用後）
+          </span>
+        ) : null}{" "}
+        ＋ 送料 {yen(order.shippingFee)} − 手数料 {yen(order.sellerFeeAmount)} ＝
         <strong className="ml-1 text-[var(--ink)]">お受け取り {yen(order.payoutAmount)}</strong>
       </p>
 

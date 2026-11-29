@@ -213,6 +213,13 @@ model Member {
   /// "speaker"（ご登壇）か "attendee"（ご参加）か
   summitRole   String?  @map("summit_role")
 
+  // ── 卸バイヤーの承認（2026-11-29）──
+  /// ⚠️⚠️ **卸価格を見られる会員**。事務局が手で承認する。自動で付けない。
+  ///    理由：卸値は出店者の生命線。小売業者を装った消費者に見られると、
+  ///    その生産者の既存の販路（直売所・自社EC）の価格が崩れる。
+  wholesaleApprovedAt DateTime? @map("wholesale_approved_at")
+  wholesaleApprovedBy String?   @map("wholesale_approved_by")
+
   inviteToken      String?   @unique @map("invite_token")
   inviteSentAt     DateTime? @map("invite_sent_at")
   /// "yes" | "no"
@@ -1078,7 +1085,13 @@ model Offering {
   ecEnabled      Boolean @default(false) @map("ec_enabled")
   /// ⚠️ `priceAmount` とは別物。あちらは「1kg◯円・応相談」の**交渉前提の提示価格**で、
   ///    決済には使えない。EC は確定価格でないと課金できないので別カラムで持つ。
-  ecPrice        Int?    @map("ec_price") // 税込・円
+  ecPrice        Int?    @map("ec_price") // 税込・円（小売＝仲間マルシェの価格）
+  /// 卸価格（税込・円）。2026-11-29。
+  /// ⚠️⚠️ **承認済みのバイヤーにしか見せない。** 卸値が消費者に見えると、
+  ///    その生産者の小売（道の駅・直売所・自社EC）の価格が成り立たなくなる。
+  ///    「NAKAMAに出したら安売りがバレた」は出店者が二度と戻らない事故。
+  /// null＝この商品は卸に出さない。
+  ecWholesalePrice Int?  @map("ec_wholesale_price")
   ecStock        Int?    @map("ec_stock") // null＝在庫管理しない
   ecSku          String? @map("ec_sku")
   ecWeightGram   Int?    @map("ec_weight_gram") // 送料計算用
@@ -1090,6 +1103,11 @@ model Offering {
   ///    適格請求書（インボイス）は税率ごとの内訳が要るので、ここが無いと領収書が出せない。
   ecTaxRate      Int     @default(8) @map("ec_tax_rate")
   ecVariants     Json?   @map("ec_variants") // Phase2：規格・サイズ違い
+  /// 仲間マルシェの売り場（src/lib/marche-taxonomy.ts）。2026-11-29。
+  /// ⚠️ 台帳9分類とは別物。あちらは共創CRMの分類で、食べ物が全部「食材・原料」に入る。
+  ///    消費者は「食材・原料」というタブを押さない。買う人の言葉で分け直したもの。
+  /// null＝未分類。マルシェでは「その他」に並ぶ。
+  ecMarcheCategory String? @map("ec_marche_category")
 
   // ── 食品表示法（2026-11-29）。食品カテゴリでは入力必須にする ──
   /// ⚠️ 食品をネットで売るときは、容器包装の表示事項をページにも出す必要がある。
@@ -2175,6 +2193,7 @@ model Shop {
   shippingRates   ShopShippingRate[]
   carts           Cart[]
   orders          ShopOrder[]
+  discounts       ShopDiscount[]
 
   @@index([isOpen])
   @@index([reviewStatus])
@@ -2237,10 +2256,90 @@ model ShopShippingRate {
 /// カート。会員×出店者で1つ。
 /// ⚠️ 複数の出店者をまとめて1決済にしない（Phase1）。送料・発送・返品・入金先が
 ///    店ごとに違うため、まとめるとUIも経理も破綻する。/cart で店ごとに並べる。
+/// 【値引きのルール】2026-11-29。STORESの「クーポン・まとめ割」を実査して作った。
+/// 計算は `src/lib/discount-core.ts`（DBに触らない純粋関数・テスト22件）。
+///
+/// ⚠️⚠️ **手数料は割引後の小計にかける。** 割引前にかけると、出店者が値引きしたのに
+///    NAKAMAの取り分が減らず、値引きぶんを出店者が丸ごとかぶる。約束と違う。
+/// ⚠️ `volume`（まとめて割）は**コード不要で自動**。B2B卸のロット割はこれ。
+///    `coupon` はコード入力で効く。展示会で配る用。
+model ShopDiscount {
+  id     String @id @default(cuid())
+  shopId String @map("shop_id")
+
+  /// coupon（コード入力）/ volume（数量で自動）
+  kind String
+
+  name     String
+  /// coupon のときだけ。大文字英数字。⚠️ 店ごとに一意（別の店で同じコードは許す）。
+  code     String?
+  isActive Boolean @default(true) @map("is_active")
+
+  /// percent（率%）/ amount（円）/ free_shipping（送料無料）
+  valueType String @map("value_type")
+  value     Int    @default(0)
+
+  /// volume：この個数以上で効く
+  minQuantity Int? @map("min_quantity")
+  /// coupon：この金額以上の購入で使える（税込・割引前）
+  minSubtotal Int? @map("min_subtotal")
+
+  /// coupon：発行数の上限。null＝無制限
+  maxRedemptions Int?    @map("max_redemptions")
+  /// coupon：お一人さま1回まで
+  oncePerMember  Boolean @default(false) @map("once_per_member")
+
+  startsAt DateTime? @map("starts_at")
+  endsAt   DateTime? @map("ends_at")
+
+  /// 対象アイテム。**空＝すべてのアイテム**
+  offeringIds String[] @map("offering_ids")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  shop        Shop                     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  redemptions ShopDiscountRedemption[]
+
+  @@unique([shopId, code])
+  @@index([shopId, kind, isActive])
+  @@map("shop_discounts")
+}
+
+/// 【値引きを使った記録】2026-11-29。
+/// ⚠️⚠️ **使用回数はこの表を数えて出す。カウンタ列は持たない。**
+///    カウンタを別に持つと、キャンセル・返金のたびにずれていき、
+///    「100枚限定のはずが120枚使われた」が起きる。数えれば絶対にずれない。
+/// ⚠️ 行は**注文を作った時点**で入れ、支払い前にキャンセルされたら**消す**。
+///    放置すると、買わずに離脱しただけで「1人1回」を使い切ってしまう。
+model ShopDiscountRedemption {
+  id         String @id @default(cuid())
+  discountId String @map("discount_id")
+  memberId   String @map("member_id")
+  orderId    String @map("order_id")
+
+  /// その注文で実際に引いた額（円）。あとから率を変えても過去は動かさない。
+  amountOff Int @map("amount_off")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  discount ShopDiscount @relation(fields: [discountId], references: [id], onDelete: Cascade)
+
+  @@unique([discountId, orderId])
+  @@index([discountId, memberId])
+  @@map("shop_discount_redemptions")
+}
+
 model Cart {
   id       String @id @default(cuid())
   memberId String @map("member_id")
   shopId   String @map("shop_id")
+
+  /// retail（マルシェ＝小売）/ wholesale（卸）。2026-11-29。
+  /// ⚠️⚠️ **小売と卸でカートを分ける。** 1つのカートに混ざると、
+  ///    その注文にどちらの料率を当てるかが決まらない（買い手5%か0%か）。
+  ///    最小ロットも価格も違うので、画面としても混ぜてはいけない。
+  mode String @default("retail")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -2249,7 +2348,7 @@ model Cart {
   shop   Shop       @relation(fields: [shopId], references: [id], onDelete: Cascade)
   items  CartItem[]
 
-  @@unique([memberId, shopId])
+  @@unique([memberId, shopId, mode])
   @@map("carts")
 }
 
@@ -2274,6 +2373,8 @@ model CartItem {
 model ShopOrder {
   id            String @id @default(cuid())
   code          String @unique // 表示用の注文番号
+  /// retail（マルシェ＝小売）/ wholesale（卸）。料率はこれで決まる。
+  mode          String @default("retail")
   shopId        String @map("shop_id")
   buyerMemberId String @map("buyer_member_id")
 
@@ -2284,6 +2385,14 @@ model ShopOrder {
   //    動かすと返金額と経理が合わなくなる。
   subtotal    Int // 商品代金合計（税込）。手数料の計算対象はここだけ
   shippingFee Int @map("shipping_fee") // 送料表から自動計算。手数料はかけない
+
+  // ── 値引き（2026-11-29。まとめ割・クーポン）──
+  /// ⚠️ `subtotal` は**値引き後**の額。手数料は値引き後にかける
+  ///    （値引き前だと、出店者が値引きしたのにNAKAMAの取り分が減らない）。
+  /// ここは「いくら引いたか」の記録。領収書では税率ごとに按分して表示する。
+  discountAmount Int     @default(0) @map("discount_amount")
+  /// 何が効いたか（例：まとめて割 10%OFF・クーポン SALE10）。問い合わせ対応と領収書のため。
+  discountNote   String? @map("discount_note")
 
   buyerFeeRate    Int @map("buyer_fee_rate") // 基点
   buyerFeeAmount  Int @map("buyer_fee_amount") // 買い手が上乗せで払う額

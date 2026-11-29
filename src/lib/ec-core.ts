@@ -289,13 +289,58 @@ export type ReceiptAmounts = {
   totalTax: number;
 };
 
+/**
+ * 値引きを**税率ごとに按分**する。2026-11-29。
+ *
+ * ⚠️⚠️ **一律の値引きをそのまま引いてはいけない。**
+ *    8%の食品と10%の雑貨が混ざったカートで「1000円引き」をどちらから引くかで
+ *    消費税額が変わる。適格請求書（インボイス）は**税率ごとの対価の額と消費税額**を
+ *    書くことが要件なので、ここを雑にやると請求書が無効になる。
+ * ⚠️ 端数は**一番大きい税率区分に寄せる**。そうしないと按分の合計が値引き額と1円ずれ、
+ *    合計金額が合わなくなる。
+ */
+export function allocateByTaxRate(
+  items: { lineTotal: number; taxRate: number }[],
+  amountOff: number
+): Map<number, number> {
+  const out = new Map<number, number>();
+  if (amountOff <= 0) return out;
+
+  const byRate = new Map<number, number>();
+  for (const i of items) {
+    if (i.lineTotal === 0) continue;
+    byRate.set(i.taxRate, (byRate.get(i.taxRate) ?? 0) + i.lineTotal);
+  }
+  const total = [...byRate.values()].reduce((a, b) => a + b, 0);
+  if (total <= 0) return out;
+
+  const cut = Math.min(amountOff, total);
+  let assigned = 0;
+  const entries = [...byRate.entries()].sort((a, b) => b[1] - a[1]); // 大きい区分が先
+  entries.forEach(([rate, amount], idx) => {
+    const v = idx === entries.length - 1 ? cut - assigned : Math.floor((cut * amount) / total);
+    out.set(rate, v);
+    assigned += v;
+  });
+  // 端数で最後の区分がマイナスになるのを防ぐ（極端な構成で起きうる）
+  const last = entries[entries.length - 1];
+  if (last && (out.get(last[0]) ?? 0) < 0) {
+    out.set(last[0], 0);
+  }
+  return out;
+}
+
 export function buildReceipt(params: {
   items: { lineTotal: number; taxRate: number }[];
   shippingFee: number;
   buyerFeeAmount: number;
+  /** 商品小計からの値引き（まとめ割・クーポン）。税率ごとに按分して引く。 */
+  discountAmount?: number;
 }): ReceiptAmounts {
+  const cuts = allocateByTaxRate(params.items, params.discountAmount ?? 0);
   const lines: TaxLine[] = [
     ...params.items.map((i) => ({ amount: i.lineTotal, taxRate: i.taxRate })),
+    ...[...cuts.entries()].map(([taxRate, amount]) => ({ amount: -amount, taxRate })),
     { amount: params.shippingFee, taxRate: SERVICE_TAX_RATE },
     { amount: params.buyerFeeAmount, taxRate: SERVICE_TAX_RATE },
   ];
@@ -442,3 +487,63 @@ export const SEED_SHIPPING_METHODS = [
   { name: "クール便（冷蔵）", kind: "cool", sortOrder: 1 },
   { name: "冷凍便", kind: "frozen", sortOrder: 2 },
 ] as const;
+
+// ── 小売（マルシェ）と卸の二本立て（2026-11-29）────────────────────
+//
+// ⚠️⚠️ **卸価格は、承認済みのバイヤーにしか見せない。**
+//    卸値が消費者に見えると、その生産者の既存の販路（道の駅・直売所・自社EC）の
+//    価格が成り立たなくなる。「NAKAMAに出したら安売りがバレた」は
+//    出店者が二度と戻ってこない事故。表示の判定は必ずサーバー側で行うこと。
+// ⚠️⚠️ **カートは小売と卸で分ける。** 1つに混ざると、その注文にどちらの料率を
+//    当てるかが決まらない（買い手 5% か 0% か）。最小ロットも価格も違う。
+
+export type PurchaseMode = "retail" | "wholesale";
+
+export type PriceableOffering = {
+  ecPrice: number | null;
+  ecWholesalePrice: number | null;
+  /** 卸の最小ロット。小売では使わない。 */
+  ecMinQuantity: number | null;
+};
+
+/** そのモードでの単価。買えないなら null。 */
+export function unitPriceFor(o: PriceableOffering, mode: PurchaseMode): number | null {
+  const p = mode === "wholesale" ? o.ecWholesalePrice : o.ecPrice;
+  return p != null && p > 0 ? p : null;
+}
+
+/**
+ * その商品をそのモードで買えるか。
+ * ⚠️ 卸は「承認済みバイヤー」かつ「卸価格が入っている」の両方が要る。
+ *    どちらか欠けたら買えない。承認だけで小売価格を卸として売らせない。
+ */
+export function canBuyIn(
+  o: PriceableOffering,
+  mode: PurchaseMode,
+  buyerApprovedForWholesale: boolean
+): boolean {
+  if (mode === "wholesale" && !buyerApprovedForWholesale) return false;
+  return unitPriceFor(o, mode) != null;
+}
+
+/** そのモードでの最小注文数。小売は1個から。卸はロット指定に従う。 */
+export function minQuantityFor(o: PriceableOffering, mode: PurchaseMode): number {
+  if (mode !== "wholesale") return 1;
+  return Math.max(1, o.ecMinQuantity ?? 1);
+}
+
+/**
+ * 卸価格を画面に出してよいか。
+ * ⚠️ 「ログインしているか」ではなく「承認されているか」で判定する。
+ *    会員登録しただけの人に卸値を見せない。
+ */
+export function canSeeWholesalePrice(buyerApprovedForWholesale: boolean): boolean {
+  return buyerApprovedForWholesale;
+}
+
+/** 卸の割安率（%）。小売価格があるときだけ出せる。案内文に使う。 */
+export function wholesaleDiscountPercent(o: PriceableOffering): number | null {
+  if (o.ecPrice == null || o.ecWholesalePrice == null) return null;
+  if (o.ecPrice <= 0 || o.ecWholesalePrice >= o.ecPrice) return null;
+  return Math.round(((o.ecPrice - o.ecWholesalePrice) / o.ecPrice) * 100);
+}

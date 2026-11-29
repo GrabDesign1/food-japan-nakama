@@ -56,6 +56,7 @@ export default async function ShopOrdersPage() {
                 shipPrefecture: o.shipPrefecture, shipAddress: o.shipAddress,
                 shipPhone: o.shipPhone, shipNote: o.shipNote,
                 subtotal: o.subtotal, shippingFee: o.shippingFee,
+                discountAmount: o.discountAmount, discountNote: o.discountNote,
                 payoutAmount: o.payoutAmount, sellerFeeAmount: o.sellerFeeAmount,
                 trackingCarrier: o.trackingCarrier, trackingNumber: o.trackingNumber,
                 desiredDelivery: o.desiredDeliveryDate

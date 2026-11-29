@@ -12,6 +12,7 @@ import { getSessionUser } from "@/lib/auth";
 import { getOrCreateMemberForUser } from "@/lib/member";
 import { prisma } from "@/lib/db";
 import { isFoodCategory } from "@/lib/offering-taxonomy";
+import { MARCHE_CATEGORY_KEYS, guessMarcheCategory } from "@/lib/marche-taxonomy";
 import { missingFoodLabels, ALLERGENS_28 } from "@/lib/ec-core";
 
 export type ItemState = { ok?: string; error?: string };
@@ -36,6 +37,15 @@ export async function saveEcItem(_prev: ItemState, fd: FormData): Promise<ItemSt
 
   const enable = s(fd.get("ecEnabled")) === "on";
   const price = n(fd.get("ecPrice"));
+  // ⚠️ 卸価格は承認バイヤーにしか見せない。空欄＝卸に出さない。
+  const wholesalePrice = n(fd.get("ecWholesalePrice"));
+
+  // ⚠️ マルシェの売り場。選ばれていなければ商品名から推測して埋める。
+  //    推測が外れても出店者が選び直せる（勝手に固定しない）。
+  const rawMarche = s(fd.get("ecMarcheCategory"));
+  const marcheCategory = MARCHE_CATEGORY_KEYS.includes(rawMarche)
+    ? rawMarche
+    : guessMarcheCategory(offering.title, offering.category);
   const stock = n(fd.get("ecStock"));
   const minQty = n(fd.get("ecMinQuantity"));
 
@@ -95,6 +105,8 @@ export async function saveEcItem(_prev: ItemState, fd: FormData): Promise<ItemSt
     data: {
       ecEnabled: enable,
       ecPrice: price,
+      ecWholesalePrice: wholesalePrice,
+      ecMarcheCategory: marcheCategory,
       ecStock: stock,
       ecMinQuantity: minQty,
       ecSku: s(fd.get("ecSku")) || null,

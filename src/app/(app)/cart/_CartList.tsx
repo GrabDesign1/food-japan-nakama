@@ -16,6 +16,8 @@ type Line = {
   stock: number | null; problem: string | null;
 };
 type View = {
+  /** retail（マルシェ＝小売）/ wholesale（卸）。カートは分かれている。 */
+  mode: "retail" | "wholesale";
   shop: { id: string; slug: string; name: string };
   lines: Line[]; subtotal: number; buyable: boolean;
 };
@@ -26,11 +28,18 @@ export function CartList({ carts }: { carts: View[] }) {
   return (
     <div className="space-y-8">
       {carts.map((c) => (
-        <section key={c.shop.id} className="overflow-hidden rounded-[12px] border border-[var(--line)] bg-white">
+        <section key={`${c.shop.id}:${c.mode}`} className="overflow-hidden rounded-[12px] border border-[var(--line)] bg-white">
           <div className="flex flex-wrap items-center gap-3 border-b border-[var(--line-soft)] px-5 py-3">
             <Link href={`/shop/${c.shop.slug}`} className="text-[14px] font-bold text-[var(--ink)] hover:underline">
               {c.shop.name}
             </Link>
+            {/* ⚠️ 小売と卸はカートが別。どちらのカートか必ず分かるようにする
+                （価格も最小ロットも手数料も違うため）。 */}
+            {c.mode === "wholesale" ? (
+              <span className="rounded-full bg-[var(--md-sys-color-tertiary-container,#fae0a6)] px-2 py-0.5 text-[11px] font-bold text-[var(--md-sys-color-on-tertiary-container,#261a00)]">
+                卸
+              </span>
+            ) : null}
           </div>
 
           <ul className="divide-y divide-[var(--line-soft)]">
@@ -43,7 +52,7 @@ export function CartList({ carts }: { carts: View[] }) {
               <span className="ml-2 text-[12px]">送料と手数料は次の画面で確定します</span>
             </p>
             {c.buyable ? (
-              <Link href={`/cart/${c.shop.id}/checkout`} className={btn("primary", "sm")}>
+              <Link href={`/cart/${c.shop.id}/checkout?mode=${c.mode}`} className={btn("primary", "sm")}>
                 購入に進む
               </Link>
             ) : (

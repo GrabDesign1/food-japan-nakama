@@ -48,6 +48,8 @@ export default async function EcItemPage({ params }: { params: Promise<{ offerin
             isFood: isFoodCategory(o.category),
             ecEnabled: o.ecEnabled,
             ecPrice: str(o.ecPrice),
+            ecWholesalePrice: str(o.ecWholesalePrice),
+            ecMarcheCategory: o.ecMarcheCategory ?? "",
             ecStock: str(o.ecStock),
             ecMinQuantity: str(o.ecMinQuantity),
             ecSku: o.ecSku ?? "",

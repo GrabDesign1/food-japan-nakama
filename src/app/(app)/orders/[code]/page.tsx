@@ -66,7 +66,10 @@ export default async function OrderDetailPage({
           ))}
         </ul>
         <div className="space-y-1 border-t border-[var(--line-soft)] px-5 py-4 text-[13px]">
-          <Line label="商品代金" value={yen(o.subtotal)} />
+          <Line label="商品代金" value={yen(o.subtotal + o.discountAmount)} />
+          {o.discountAmount > 0 ? (
+            <Line label={o.discountNote ?? "値引き"} value={`−${yen(o.discountAmount)}`} />
+          ) : null}
           <Line label="送料" value={yen(o.shippingFee)} />
           {o.buyerFeeAmount > 0 ? <Line label={`購入手数料（${o.buyerFeeRate / 100}%）`} value={yen(o.buyerFeeAmount)} /> : null}
           <div className="flex items-baseline justify-between border-t border-[var(--line-soft)] pt-2">

@@ -8,6 +8,14 @@ const PUBLIC_PATHS = [
   "/about", "/pricing", "/flow", "/faq", "/company", "/contact",
   "/terms", "/privacy", "/tokushoho",
   "/produce", "/crowdfunding", "/consultation", "/learn", "/food-loss", "/hanro", "/cases", "/listings", "/suspended",
+  // ── 仲間マルシェ（2026-11-29）───────────────────────────
+  // ⚠️⚠️ **見るのは誰でも、買うのは会員。** ここを公開にしないと、
+  //    消費者が商品を1つも見られず、マルシェとして成立しない（検索にも載らない）。
+  // ⚠️ 公開するのは**見るページだけ**。カート・お会計・注文は (app) 配下にあり、
+  //    ここには入れていないので、購入には今までどおりログインが要る。
+  // ⚠️ /shop/[slug] は「公開中（isOpen）」の店しか返さない（getOpenShopBySlug）。
+  //    審査中・停止中の店が公開されることはない。
+  "/business", "/market", "/shop",
   // Food Japan Summit の協賛申込フォーム（NAKAMAからはリンクせず、URLを直接案内する）
   "/sponsor",
   // 共創フィールドワークの記入ページ（当日の参加者向け。参加コードで入口を守る・noindex）

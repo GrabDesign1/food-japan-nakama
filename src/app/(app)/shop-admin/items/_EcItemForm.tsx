@@ -4,13 +4,15 @@
 // ⚠️ 食品カテゴリは、食品表示法の項目が埋まるまで販売を開始できない（サーバー側でも検証）。
 
 import { useActionState, useState } from "react";
+import { MARCHE_CATEGORIES } from "@/lib/marche-taxonomy";
 import { saveEcItem, type ItemState } from "./actions";
 import { ALLERGENS_MANDATORY, ALLERGENS_RECOMMENDED } from "@/lib/ec-core";
 import { btn, input, h2FormCls } from "@/lib/ui";
 
 export type EcItemInitial = {
   offeringId: string; title: string; isFood: boolean;
-  ecEnabled: boolean; ecPrice: string; ecStock: string; ecMinQuantity: string;
+  ecEnabled: boolean; ecPrice: string; ecWholesalePrice: string; ecStock: string; ecMinQuantity: string;
+  ecMarcheCategory: string;
   ecSku: string; ecWeightGram: string; ecShippingMethodId: string; ecLeadTimeDays: string;
   foodName: string; foodIngredients: string; foodAllergens: string[];
   foodNetContent: string; foodBestBefore: string; foodStorage: string;
@@ -47,14 +49,42 @@ export function EcItemForm({
       <section className="space-y-4">
         <h2 className={h2FormCls}>売り方</h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <F label="販売価格（税込・円）" required={enabled} hint="台帳の「応相談」価格とは別の、決済に使う確定価格です。">
+          <F label="販売価格（税込・円）" required={enabled} hint="仲間マルシェで消費者に出す価格。台帳の「応相談」とは別の、決済に使う確定価格です。">
             <input name="ecPrice" inputMode="numeric" defaultValue={initial.ecPrice} className={input()} />
+          </F>
+          <F
+            label="卸価格（税込・円）"
+            hint="空欄なら卸に出しません。承認されたバイヤーにしか見えないので、直売所や自社ECの価格は崩れません。"
+          >
+            <input
+              name="ecWholesalePrice"
+              inputMode="numeric"
+              defaultValue={initial.ecWholesalePrice}
+              className={input()}
+            />
           </F>
           <F label="在庫数" hint="空欄にすると在庫を管理しません（受注生産など）。">
             <input name="ecStock" inputMode="numeric" defaultValue={initial.ecStock} className={input()} />
           </F>
-          <F label="最小注文数" hint="卸のロット。例：20（20個から）">
+          <F label="最小注文数（卸のロット）" hint="卸で買うときだけ効きます。例：20（20個から）。マルシェは1個から買えます。">
             <input name="ecMinQuantity" inputMode="numeric" defaultValue={initial.ecMinQuantity} className={input()} />
+          </F>
+          <F
+            label="マルシェの売り場"
+            hint="仲間マルシェのどの棚に並べるか。未選択だと「その他」になり、見つけてもらいにくくなります。"
+          >
+            <select
+              name="ecMarcheCategory"
+              defaultValue={initial.ecMarcheCategory}
+              className={input()}
+            >
+              <option value="">選んでください</option>
+              {MARCHE_CATEGORIES.map((c) => (
+                <option key={c.key} value={c.key}>
+                  {c.icon} {c.label}（{c.hint}）
+                </option>
+              ))}
+            </select>
           </F>
           <F label="商品コード（SKU）">
             <input name="ecSku" defaultValue={initial.ecSku} className={input()} />

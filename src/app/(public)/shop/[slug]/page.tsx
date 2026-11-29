@@ -7,6 +7,7 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/db";
+import { describeVolumeRule } from "@/lib/discount";
 import { getOpenShopBySlug } from "@/lib/shop";
 import { shippingKindLabel } from "@/lib/ec-core";
 import { eyebrowCls, h1Cls, h2Cls } from "@/lib/ui";
@@ -28,11 +29,27 @@ export default async function ShopPage({ params }: { params: Promise<{ slug: str
   const shop = await getOpenShopBySlug(slug);
   if (!shop) notFound();
 
-  const items = await prisma.offering.findMany({
-    where: { memberId: shop.memberId, ecEnabled: true, isPublic: true },
-    include: { shippingMethod: { select: { kind: true, name: true } } },
-    orderBy: { updatedAt: "desc" },
-  });
+  const [items, volumeRules] = await Promise.all([
+    prisma.offering.findMany({
+      where: { memberId: shop.memberId, ecEnabled: true, isPublic: true },
+      include: { shippingMethod: { select: { kind: true, name: true } } },
+      orderBy: { updatedAt: "desc" },
+    }),
+    // ⚠️ まとめて割は**買う前に見えていないと意味がない**。カートで初めて出るのでは
+    //    まとめ買いを促せない。いま効いている期間のものだけ出す。
+    prisma.shopDiscount.findMany({
+      where: {
+        shopId: shop.id,
+        kind: "volume",
+        isActive: true,
+        AND: [
+          { OR: [{ startsAt: null }, { startsAt: { lte: new Date() } }] },
+          { OR: [{ endsAt: null }, { endsAt: { gte: new Date() } }] },
+        ],
+      },
+      orderBy: { minQuantity: "asc" },
+    }),
+  ]);
 
   return (
     <div className="mx-auto max-w-[1000px] px-5 py-8">
@@ -51,6 +68,20 @@ export default async function ShopPage({ params }: { params: Promise<{ slug: str
         <p className="mt-4 max-w-[680px] whitespace-pre-wrap text-[14px] leading-7 text-[var(--ink-2)]">
           {shop.description}
         </p>
+      ) : null}
+
+      {volumeRules.length > 0 ? (
+        <div className="mt-6 max-w-[680px] rounded-[12px] border border-[var(--line)] bg-[var(--bg-soft)] p-4">
+          <p className="text-[13px] font-bold text-[var(--ink)]">まとめ買いがお得です</p>
+          <ul className="mt-2 space-y-1 text-[13px] text-[var(--ink-2)]">
+            {volumeRules.map((r) => (
+              <li key={r.id}>・{describeVolumeRule(r)}</li>
+            ))}
+          </ul>
+          <p className="mt-2 text-[12px] text-[var(--muted)]">
+            クーポンコードは要りません。お会計で自動で引かれます。
+          </p>
+        </div>
       ) : null}
 
       <h2 className={`${h2Cls} mt-10`}>商品</h2>

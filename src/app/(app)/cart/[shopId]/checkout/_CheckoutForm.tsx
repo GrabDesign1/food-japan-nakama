@@ -13,16 +13,25 @@ type Line = { offeringId: string; title: string; quantity: number; lineTotal: nu
 type Quote = {
   subtotal: number; shippingFee: number; buyerFeeRate: number;
   buyerFeeAmount: number; chargeAmount: number;
+  /** 値引き（まとめて割・クーポン）。subtotal は**値引き後**の額。 */
+  discountAmount: number; discountNames: string[]; freeShipping: boolean;
 } | null;
 
 const yen = (n: number) => `${n.toLocaleString()}円`;
 
 export function CheckoutForm({
   shopId, shopName, lines, prefectures, initialQuote, initialPrefecture, quoteError, defaults, delivery,
+  coupon, couponError, mode,
 }: {
   shopId: string; shopName: string; lines: Line[];
   prefectures: readonly string[];
   initialQuote: Quote; initialPrefecture: string; quoteError: string | null;
+  /** retail（マルシェ＝小売）/ wholesale（卸） */
+  mode: "retail" | "wholesale";
+  /** いま適用を試しているクーポンコード */
+  coupon: string;
+  /** 入れたのに効かなかった理由。効いていれば null */
+  couponError: string | null;
   defaults: { name: string; postalCode: string; address: string; phone: string };
   /** お届け希望日。出店者が無効にしていれば null */
   delivery: { minDate: string; maxDate: string; slots: string[] } | null;
@@ -36,20 +45,33 @@ export function CheckoutForm({
     {}
   );
   const [pref, setPref] = useState(initialPrefecture);
+  const [couponInput, setCouponInput] = useState(coupon);
   const router = useRouter();
   const pathname = usePathname();
   const [recalcing, startRecalc] = useTransition();
 
   // ⚠️ 送料は都道府県で変わる。選び直したらサーバーで計算し直す
   //    （画面側で金額を組み立てない。請求額はサーバーが正）。
+  function reload(nextPref: string, nextCoupon: string) {
+    const qs = new URLSearchParams();
+    if (nextPref) qs.set("pref", nextPref);
+    if (nextCoupon) qs.set("coupon", nextCoupon);
+    if (mode !== "retail") qs.set("mode", mode);
+    startRecalc(() => router.replace(`${pathname}?${qs.toString()}`, { scroll: false }));
+  }
+
   function onPrefChange(v: string) {
     setPref(v);
-    startRecalc(() => router.replace(`${pathname}?pref=${encodeURIComponent(v)}`, { scroll: false }));
+    reload(v, coupon);
   }
 
   return (
     <form action={action} className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_320px]">
       <input type="hidden" name="shopId" value={shopId} />
+      <input type="hidden" name="mode" value={mode} />
+      {/* ⚠️ 画面に出した値引きと、実際に請求する額を必ず一致させるため、
+          適用できたコードだけをサーバーへ渡す。 */}
+      <input type="hidden" name="couponCode" value={couponError ? "" : coupon} />
 
       <div className="space-y-5">
         <h2 className="text-[16px] font-bold text-[var(--ink)]">お届け先</h2>
@@ -114,7 +136,14 @@ export function CheckoutForm({
       </div>
 
       <aside className="h-fit rounded-[12px] border border-[var(--line)] bg-white p-5 lg:sticky lg:top-6">
-        <p className="text-[13px] font-bold text-[var(--ink)]">{shopName}</p>
+        <p className="text-[13px] font-bold text-[var(--ink)]">
+          {shopName}
+          {mode === "wholesale" ? (
+            <span className="ml-2 rounded-full bg-[var(--md-sys-color-tertiary-container,#fae0a6)] px-2 py-0.5 text-[11px] text-[var(--md-sys-color-on-tertiary-container,#261a00)]">
+              卸
+            </span>
+          ) : null}
+        </p>
         <ul className="mt-3 space-y-1.5 text-[13px] text-[var(--ink-2)]">
           {lines.map((l) => (
             <li key={l.offeringId} className="flex gap-2">
@@ -125,9 +154,55 @@ export function CheckoutForm({
           ))}
         </ul>
 
+        {/* ── クーポン（2026-11-29）── */}
+        <div className="mt-4 border-t border-[var(--line-soft)] pt-4">
+          <label className="text-[12px] font-bold text-[var(--ink)]">クーポンコード</label>
+          <div className="mt-1 flex gap-2">
+            <input
+              value={couponInput}
+              onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+              placeholder="お持ちの方のみ"
+              className={`${input("sm")} min-w-0 flex-1 font-mono tracking-widest`}
+            />
+            <button
+              type="button"
+              disabled={recalcing}
+              onClick={() => reload(pref, couponInput.replace(/[^A-Za-z0-9]/g, "").toUpperCase())}
+              className={btn("ghost", "sm")}
+            >
+              使う
+            </button>
+          </div>
+          {couponError ? (
+            <p className="mt-1.5 text-[12px] leading-5 text-[#b3261e]">{couponError}</p>
+          ) : coupon ? (
+            <p className="mt-1.5 text-[12px] text-[var(--ink-2)]">クーポンが適用されました。</p>
+          ) : null}
+        </div>
+
         <div className="mt-4 space-y-1.5 border-t border-[var(--line-soft)] pt-4 text-[13px]">
-          <Row label="商品代金" value={initialQuote ? yen(initialQuote.subtotal) : "—"} />
-          <Row label="送料" value={recalcing ? "計算しています…" : initialQuote ? yen(initialQuote.shippingFee) : "都道府県を選ぶと出ます"} />
+          <Row
+            label="商品代金"
+            value={initialQuote ? yen(initialQuote.subtotal + initialQuote.discountAmount) : "—"}
+          />
+          {initialQuote && initialQuote.discountAmount > 0 ? (
+            <Row
+              label={initialQuote.discountNames.join("・") || "値引き"}
+              value={`−${yen(initialQuote.discountAmount)}`}
+            />
+          ) : null}
+          <Row
+            label="送料"
+            value={
+              recalcing
+                ? "計算しています…"
+                : !initialQuote
+                  ? "都道府県を選ぶと出ます"
+                  : initialQuote.freeShipping
+                    ? "無料"
+                    : yen(initialQuote.shippingFee)
+            }
+          />
           {initialQuote && initialQuote.buyerFeeAmount > 0 ? (
             <Row label={`購入手数料（${initialQuote.buyerFeeRate / 100}%）`} value={yen(initialQuote.buyerFeeAmount)} />
           ) : null}

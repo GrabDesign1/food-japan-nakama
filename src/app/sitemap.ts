@@ -19,7 +19,11 @@ const CONTENT_UPDATED_AT = new Date("2026-08-19T12:00:00+09:00");
 
 // 公開静的ページ（middleware の PUBLIC_PATHS と対応）
 const STATIC_PAGES: { path: string; priority: number; changeFrequency: "daily" | "weekly" | "monthly" }[] = [
+  // ⚠️ 2026-11-29：トップは 仲間マルシェ（消費者向け）になった。
+  //    事業者向けの旧トップは /business へ移した（消していない）。両方を載せる。
   { path: "/", priority: 1.0, changeFrequency: "daily" },
+  { path: "/business", priority: 1.0, changeFrequency: "weekly" },
+  { path: "/market", priority: 0.9, changeFrequency: "daily" },
   { path: "/about", priority: 0.9, changeFrequency: "weekly" },
   { path: "/pricing", priority: 0.9, changeFrequency: "weekly" },
   { path: "/hanro", priority: 0.9, changeFrequency: "weekly" },

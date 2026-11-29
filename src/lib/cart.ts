@@ -6,6 +6,8 @@
 //    手数料の対象が商品代金だけなので、送料が自由だと手数料を回避できてしまう。
 
 import { prisma } from "@/lib/db";
+import { applyDiscounts, type DiscountResult } from "@/lib/discount-core";
+import { countMemberUse, loadRulesForQuote } from "@/lib/discount";
 import {
   calcOrderAmounts,
   calcShippingByMethod,
@@ -14,6 +16,7 @@ import {
   type ShippingCalcMode,
 } from "@/lib/ec-core";
 import { resolveFeeRates } from "@/lib/ec";
+import { unitPriceFor, minQuantityFor, type PurchaseMode } from "@/lib/ec-core";
 
 export type CartLine = {
   offeringId: string;
@@ -36,6 +39,8 @@ export type CartLine = {
 };
 
 export type CartView = {
+  /** retail（マルシェ＝小売）/ wholesale（卸）。カートは分かれている。 */
+  mode: PurchaseMode;
   shop: { id: string; slug: string; name: string; isOpen: boolean; chargesEnabled: boolean };
   lines: CartLine[];
   subtotal: number;
@@ -43,7 +48,10 @@ export type CartView = {
   buyable: boolean;
 };
 
-/** 自分のカートを、店ごとにまとめて返す。 */
+/**
+ * 自分のカートを、店ごと・モードごとにまとめて返す。
+ * ⚠️ 小売と卸は別のカート。1つに混ざると料率が決まらない。
+ */
 export async function listMyCarts(memberId: string): Promise<CartView[]> {
   const carts = await prisma.cart.findMany({
     where: { memberId },
@@ -57,37 +65,42 @@ export async function listMyCarts(memberId: string): Promise<CartView[]> {
   return carts
     .filter((c) => c.items.length > 0)
     .map((c) => {
+      const mode: PurchaseMode = c.mode === "wholesale" ? "wholesale" : "retail";
       const lines: CartLine[] = c.items.map((it) => {
         const o = it.offering;
+        // ⚠️ モードごとに価格も最小ロットも違う。卸価格が無い商品は卸カートに入らない。
+        const unit = unitPriceFor(o, mode);
+        const minQty = minQuantityFor(o, mode);
         const check = checkPurchasable(
           {
             ecEnabled: o.ecEnabled,
-            ecPrice: o.ecPrice,
+            ecPrice: unit,
             ecStock: o.ecStock,
-            ecMinQuantity: o.ecMinQuantity,
+            ecMinQuantity: minQty,
             shopIsOpen: c.shop.isOpen,
             shopChargesEnabled: c.shop.stripeChargesEnabled,
           },
           it.quantity
         );
-        const unit = o.ecPrice ?? 0;
+        const price = unit ?? 0;
         return {
           offeringId: o.id,
           title: o.title,
           image: o.imageUrls[0] ?? null,
-          unitPrice: unit,
+          unitPrice: price,
           quantity: it.quantity,
-          lineTotal: unit * it.quantity,
+          lineTotal: price * it.quantity,
           shippingType: o.ecShippingType ?? "normal",
           shippingMethodId: o.ecShippingMethodId,
           taxRate: o.ecTaxRate,
           leadTimeDays: o.ecLeadTimeDays,
           stock: o.ecStock,
-          minQuantity: o.ecMinQuantity,
+          minQuantity: minQty,
           problem: check.ok ? null : check.reason,
         };
       });
       return {
+        mode,
         shop: {
           id: c.shop.id, slug: c.shop.slug, name: c.shop.name,
           isOpen: c.shop.isOpen, chargesEnabled: c.shop.stripeChargesEnabled,
@@ -99,7 +112,11 @@ export async function listMyCarts(memberId: string): Promise<CartView[]> {
     });
 }
 
-export type Quote = OrderAmounts & { planCode: string };
+export type Quote = OrderAmounts & {
+  planCode: string;
+  /** 値引きの内訳。まとめ割・クーポン。 */
+  discount: DiscountResult;
+};
 
 /**
  * 1つの店のカートを、配送先の都道府県つきで見積もる。
@@ -108,10 +125,14 @@ export type Quote = OrderAmounts & { planCode: string };
 export async function quoteCart(
   memberId: string,
   shopId: string,
-  prefecture: string
+  prefecture: string,
+  /** 買い手が入れたクーポンコード。間違っていても見積もり自体は返す（理由を添えて）。 */
+  couponCode: string | null = null,
+  /** 小売（マルシェ）か卸か。料率と単価がこれで変わる。 */
+  mode: PurchaseMode = "retail"
 ): Promise<{ ok: true; quote: Quote; lines: CartLine[] } | { ok: false; error: string }> {
   const views = await listMyCarts(memberId);
-  const view = views.find((v) => v.shop.id === shopId);
+  const view = views.find((v) => v.shop.id === shopId && v.mode === mode);
   if (!view) return { ok: false, error: "カートが空です。" };
   if (!view.buyable) {
     const first = view.lines.find((l) => l.problem)?.problem;
@@ -147,11 +168,32 @@ export async function quoteCart(
   if (!ship.ok) return { ok: false, error: ship.reason };
   const fee = ship.fee;
 
-  const feeRates = await resolveFeeRates(shopId);
-  const amounts = calcOrderAmounts(view.subtotal, fee, feeRates);
+  // ── 値引き（2026-11-29）─────────────────────────────
+  // ⚠️⚠️ **手数料は値引き後の小計にかける。** 値引き前にかけると、出店者が値引きしたのに
+  //    NAKAMAの取り分が減らず、値引きぶんを出店者が丸ごとかぶる。約束と違う。
+  // ⚠️ 送料無料クーポンは送料そのものを0にする。小計からは引かない。
+  const rules = await loadRulesForQuote(shopId, couponCode);
+  const coupon = couponCode
+    ? rules.find((r) => r.kind === "coupon" && (r.code ?? "") === couponCode)
+    : undefined;
+  const memberUsedCount = coupon ? await countMemberUse(coupon.id, memberId) : 0;
+
+  const discount = applyDiscounts(
+    view.subtotal,
+    view.lines.map((l) => ({
+      offeringId: l.offeringId,
+      quantity: l.quantity,
+      lineTotal: l.lineTotal,
+    })),
+    rules,
+    { couponCode, memberUsedCount }
+  );
+
+  const feeRates = await resolveFeeRates(shopId, mode);
+  const amounts = calcOrderAmounts(discount.subtotal, discount.freeShipping ? 0 : fee, feeRates);
   return {
     ok: true,
-    quote: { ...amounts, planCode: feeRates.planCode },
+    quote: { ...amounts, planCode: feeRates.planCode, discount },
     lines: view.lines,
   };
 }

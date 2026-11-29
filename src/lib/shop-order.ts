@@ -95,10 +95,18 @@ export async function fulfillShopOrder(
 
 /** 決済が失敗・期限切れになった注文を閉じる。在庫は減らしていないので戻す処理は不要。 */
 export async function cancelPendingShopOrder(code: string, reason: string): Promise<void> {
+  const o = await prisma.shopOrder.findUnique({ where: { code }, select: { id: true, status: true } });
+  if (!o || o.status !== "pending") return;
+
   await prisma.shopOrder.updateMany({
     where: { code, status: "pending" },
     data: { status: "cancelled", cancelledAt: new Date(), cancelReason: reason },
   });
+
+  // ⚠️ 支払う前にやめた注文は、クーポンを**使ったことにしない**。
+  //    残すと「カートに入れて離脱しただけ」で1人1回のクーポンを使い切ってしまうし、
+  //    100枚限定が実際には配れない枚数になる。
+  await prisma.shopDiscountRedemption.deleteMany({ where: { orderId: o.id } });
 }
 
 /**
