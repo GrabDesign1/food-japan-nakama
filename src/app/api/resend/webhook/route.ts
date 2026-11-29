@@ -26,11 +26,39 @@ type ResendPayload = {
   type?: string;
   data?: {
     to?: string[] | string;
+    from?: string;
     email_id?: string;
     bounce?: { type?: string; subType?: string; message?: string } | null;
     [k: string]: unknown;
   };
 };
+
+/**
+ * ⚠️⚠️ **この Resend アカウントは NAKAMA 専用ではない。**
+ *    2026-11-30 実測：直近15日で 10,832通のうち、**onegaizar.com が 10,359通**、
+ *    send.fire-rocket.net が 456通、grab-design.com（＝NAKAMA）は **17通**。
+ *    webhook はアカウント単位で飛ぶので、何もしないと**別プロジェクトの宛先が
+ *    NAKAMAのデータベースに入る**（他社の見込み客リストを抱え込むことになる）。
+ *    → 送信元ドメインで絞る。NAKAMA が送ったものだけを扱う。
+ * ⚠️ 環境変数 `MAIL_OWN_DOMAINS`（カンマ区切り）で上書きできる。
+ *    未設定のときは EMAIL_FROM のドメインを使う。
+ */
+function ownDomains(): string[] {
+  const env = process.env.MAIL_OWN_DOMAINS;
+  if (env) return env.split(",").map((d) => d.trim().toLowerCase()).filter(Boolean);
+  const from = process.env.EMAIL_FROM ?? "";
+  const m = from.match(/@([^\s>]+)/);
+  return m ? [m[1].toLowerCase()] : [];
+}
+
+function isOurs(from: string | undefined): boolean {
+  const domains = ownDomains();
+  // ⚠️ 自分のドメインが分からないときは**処理しない**（他プロジェクトのデータを
+  //    取り込むより、取りこぼすほうが安全）。記録だけ残す。
+  if (domains.length === 0 || !from) return false;
+  const f = from.toLowerCase();
+  return domains.some((d) => f.includes(`@${d}`) || f.endsWith(d));
+}
 
 /** 宛先を取り出す。Resend は配列のことも文字列のこともある。 */
 function firstRecipient(d: ResendPayload["data"]): string | null {
@@ -94,6 +122,14 @@ export async function POST(req: NextRequest) {
   }
 
   // ── 停止の判断 ──
+  // ⚠️⚠️ **NAKAMA が送ったものだけを止める。** 同じ Resend アカウントから
+  //    onegaizar.com などが大量に送っており、そちらの宛先まで取り込むと
+  //    別プロジェクトの見込み客リストを NAKAMA が抱えることになる。
+  if (!isOurs(payload.data?.from)) {
+    console.log(`[resend webhook] 他プロジェクトの送信のため記録のみ: from=${payload.data?.from ?? "不明"}`);
+    return new Response("ok (not ours)", { status: 200 });
+  }
+
   if (kind === "hard") {
     // ⚠️⚠️ 宛先が存在しない。送り続けるとドメイン評価が落ち、
     //    **ログイン認証メールまで届かなくなる**。即止める。

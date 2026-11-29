@@ -88,6 +88,7 @@ git config core.hooksPath githooks
 |---|---|
 | メール配信 | **使える**（`/admin/mail`）。配信停止・List-Unsubscribe・セグメント・テスト送信・バウンス処理。Resend の webhook は**登録済み**（bounced/complained・Enabled）。⚠️ **`RESEND_WEBHOOK_SECRET` が未設定**＝本番は `500 secret not configured`（フェイルクローズ）。鍵を入れるまでバウンスを受け取れない |
 | ⚠️ Vercel のプロジェクトの場所 | **不明**。`umetaku@grab-design.com` で見えるのは scope `food-japan`（プロジェクト0件）のみ。本番は Vercel 上（実測）なので**別アカウント**にある。環境変数を足すには、そのアカウントが要る |
+| ⚠️ Resend は NAKAMA 専用ではない | 直近15日 10,832通のうち onegaizar.com が 10,359通、NAKAMA（grab-design.com）は17通。webhook はアカウント単位で飛ぶので**送信元ドメインで絞ってある**（`MAIL_OWN_DOMAINS`）。Permanent バウンス186件は onegaizar 側で別途対応が要る |
 | `marche.food-japan-summit.jp` | 未着手。DNS（お名前.com）とVercelのドメイン追加が要る。どちらも要ログイン |
 | コンビニ・銀行振込 | コードは入っているが **Stripe側の有効化がまだ** |
 | EC専用のStripeアカウント | 「分ける」と決めたが `STRIPE_EC_SECRET_KEY` 未設定＝まだ相乗り |
@@ -375,6 +376,7 @@ Favorite, Announcement, Banner, CuratedArticle(食の注目記事), **Consultati
 | 2026-11-30 | `5b62b35` ほか | 会員メニューを BtoB販売／BtoC販売（仲間マルシェ）／買う に分割・ECのアイコン6つを追加 | なし |
 | 2026-11-30 | `c77636b` ほか | **メール配信**（配信停止リンク・List-Unsubscribe・セグメント・テスト送信・`/admin/mail`・`/unsubscribe`）。宛先に事前登録アドレスを追加して 11→216名に | `20261129220000_mail_suppression`（適用済み・RLS実測） |
 | 2026-11-30 | `8f9c59c` ほか | バウンス処理（`/api/resend/webhook`・Svix署名を自前検証・hard/迷惑報告は即停止・softは3回） | `20261130000000_mail_events`（適用済み・RLS実測） |
+| 2026-11-30 | `(次のpush)` | Resend に webhook を登録。バウンスを**送信元ドメインで絞る**（別プロジェクトの宛先をNAKAMAに取り込まない） | なし |
 
 ⚠️ **2026-11-29：この表に4回ぶん書き忘れていた**（ユーザー指摘「全然書き込んでないけど」「だから忘れてるんだよ」）。
    節ごとの追記はしていたが、**push の記録だけ抜けた**。push のたびにここへ1行、を機械的にやること。
