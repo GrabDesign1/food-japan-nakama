@@ -11,7 +11,7 @@ const NOW = new Date("2026-11-29T00:00:00+09:00");
 const daysAgo = (n: number) => new Date(NOW.getTime() - n * 86_400_000);
 
 describe("evaluateTrust", () => {
-  it("出店したばかりの店は、14日据え置き・10万円まで", () => {
+  it("出店したばかりの店は、14日据え置き・30万円まで", () => {
     const r = evaluateTrust({ completedOrders: 0, firstPaidAt: null, troubledOrders: 0, trustedAt: null }, NOW);
     expect(r.trusted).toBe(false);
     expect(r.payoutDelayDays).toBe(NEW_SHOP_PAYOUT_DELAY_DAYS);
@@ -70,11 +70,14 @@ describe("checkOrderAmountLimit", () => {
     expect(checkOrderAmountLimit(99_999_999, null).ok).toBe(true);
   });
   it("ちょうど上限は通る", () => {
-    expect(checkOrderAmountLimit(100_000, 100_000).ok).toBe(true);
+    expect(checkOrderAmountLimit(300_000, 300_000).ok).toBe(true);
   });
   it("1円でも超えたら断る", () => {
-    const r = checkOrderAmountLimit(100_001, 100_000);
+    const r = checkOrderAmountLimit(300_001, 300_000);
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.reason).toContain("100,000円");
+    if (!r.ok) expect(r.reason).toContain("300,000円");
+  });
+  it("既定の上限は30万円", () => {
+    expect(NEW_SHOP_MAX_ORDER_AMOUNT).toBe(300_000);
   });
 });

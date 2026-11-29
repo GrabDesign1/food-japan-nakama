@@ -24,8 +24,10 @@ export const NEW_SHOP_PAYOUT_DELAY_DAYS = 14;
 /** 信用がついた出店者の据え置き日数。日本のStripeの最短は4日。 */
 export const TRUSTED_PAYOUT_DELAY_DAYS = 4;
 
-/** 新しい出店者の、1件あたりの上限（円・税込）。 */
-export const NEW_SHOP_MAX_ORDER_AMOUNT = 100_000;
+/** 新しい出店者の、1件あたりの上限（円・税込）。2026-11-29 ユーザー指示で10万→30万。
+ *  ⚠️ ここを上げると、事故ったときのNAKAMAの持ち出しの上限も上がる。
+ *     「1件30万円 × 据え置き14日以内に発送済みの件数」が最悪ケース。 */
+export const NEW_SHOP_MAX_ORDER_AMOUNT = 300_000;
 
 /** 信用がつく条件：完了した注文の件数。 */
 export const TRUST_MIN_COMPLETED_ORDERS = 5;

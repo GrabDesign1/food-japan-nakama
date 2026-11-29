@@ -2097,8 +2097,8 @@ model Shop {
   ///    信用が貯まるまで「出せる額」と「出す速さ」を絞り、損失の上限を作る。
   /// 入金の据え置き日数。新規は14日（商品が届いてから払う）、信用がつけば4日。
   payoutDelayDays Int       @default(14) @map("payout_delay_days")
-  /// 1件あたりの上限（円・税込）。null＝上限なし。新規は10万円。
-  maxOrderAmount  Int?      @default(100000) @map("max_order_amount")
+  /// 1件あたりの上限（円・税込）。null＝上限なし。新規は30万円（2026-11-29 ユーザー指示）。
+  maxOrderAmount  Int?      @default(300000) @map("max_order_amount")
   /// 事務局が手で「信用あり」にした日時。機械的な条件を飛ばして制限を外す。
   trustedAt       DateTime? @map("trusted_at")
   trustedBy       String?   @map("trusted_by")
