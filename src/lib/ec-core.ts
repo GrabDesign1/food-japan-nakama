@@ -191,3 +191,54 @@ export function checkPurchasable(
     return { ok: false, reason: `在庫が${o.ecStock}個しかありません。` };
   return { ok: true };
 }
+
+// ── 食品表示法（2026-11-29）──────────────────────────────
+// ⚠️ 食品をネットで売るときは、容器包装の表示事項をページにも出す必要がある。
+//    一般的なEC仕様では抜けやすい。食品カテゴリでは必須入力にすること。
+
+/** 特定原材料8品目（表示が**義務**）。 */
+export const ALLERGENS_MANDATORY = [
+  "えび", "かに", "くるみ", "小麦", "そば", "卵", "乳", "落花生",
+] as const;
+
+/** 特定原材料に準ずるもの20品目（表示が**推奨**）。 */
+export const ALLERGENS_RECOMMENDED = [
+  "アーモンド", "あわび", "いか", "いくら", "オレンジ", "カシューナッツ",
+  "キウイフルーツ", "牛肉", "ごま", "さけ", "さば", "大豆", "鶏肉",
+  "バナナ", "豚肉", "まつたけ", "もも", "やまいも", "りんご", "ゼラチン",
+] as const;
+
+export const ALLERGENS_28: readonly string[] = [...ALLERGENS_MANDATORY, ...ALLERGENS_RECOMMENDED];
+
+/** 配送区分。 */
+export const SHIPPING_TYPES = [
+  { key: "normal", label: "常温" },
+  { key: "cool", label: "冷蔵（クール）" },
+  { key: "frozen", label: "冷凍" },
+] as const;
+
+export function shippingTypeLabel(key: string | null | undefined): string {
+  return SHIPPING_TYPES.find((t) => t.key === key)?.label ?? "常温";
+}
+
+/** 食品カテゴリで、ネット販売に出すために埋まっていないといけない表示項目。 */
+export type FoodLabel = {
+  foodName: string | null;
+  foodIngredients: string | null;
+  foodNetContent: string | null;
+  foodBestBefore: string | null;
+  foodStorage: string | null;
+  foodMaker: string | null;
+};
+
+export function missingFoodLabels(f: FoodLabel): string[] {
+  const need: [keyof FoodLabel, string][] = [
+    ["foodName", "名称"],
+    ["foodIngredients", "原材料名"],
+    ["foodNetContent", "内容量"],
+    ["foodBestBefore", "期限表示"],
+    ["foodStorage", "保存方法"],
+    ["foodMaker", "製造者・所在地"],
+  ];
+  return need.filter(([k]) => !f[k]?.trim()).map(([, label]) => label);
+}

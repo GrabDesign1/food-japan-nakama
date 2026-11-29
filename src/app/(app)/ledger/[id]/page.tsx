@@ -23,6 +23,7 @@ import { InquiryFlowCard } from "@/components/InquiryFlowCard";
 import { PendingButton } from "@/components/PendingButton";
 import { duplicateOffering } from "../actions";
 import { FavoriteButton } from "./FavoriteButton";
+import { AddToCart } from "@/components/AddToCart";
 import { btn, h1Cls, h2Cls, input } from "@/lib/ui";
 
 function isGiveDirection(direction: string): boolean {
@@ -62,6 +63,8 @@ export default async function OfferingDetailPage({
           hasLicense: true,
           licenseName: true,
           size: true,
+          // EC（2026-11-29）。出店していれば「カートに入れる」を出す
+          shop: { select: { slug: true, name: true, isOpen: true, stripeChargesEnabled: true } },
         },
       },
     },
@@ -234,6 +237,29 @@ export default async function OfferingDetailPage({
           <FavoriteButton offeringId={offering.id} initialFavorited={!!myFavorite} size="sm" />
         ) : null}
       </div>
+
+      {/* ── EC（2026-11-29）。台帳と商品を二重管理させないので、この1行がそのまま商品 ── */}
+      {offering.ecEnabled &&
+      offering.ecPrice &&
+      offering.member.shop?.isOpen &&
+      offering.member.shop.stripeChargesEnabled ? (
+        <AddToCart
+          offeringId={offering.id}
+          price={offering.ecPrice}
+          stock={offering.ecStock}
+          minQuantity={offering.ecMinQuantity}
+          shopSlug={offering.member.shop.slug}
+          shopName={offering.member.shop.name}
+          isMine={isOwner}
+        />
+      ) : isOwner ? (
+        <Link
+          href={`/shop-admin/items/${offering.id}`}
+          className="rounded-[12px] border border-dashed border-[var(--line)] bg-white px-5 py-4 text-[13px] leading-6 text-[var(--muted)] hover:border-[var(--ink-2)]"
+        >
+          この出品を<strong className="text-[var(--ink)]">そのままネットで売る</strong>（出店は無料。売れたときだけ手数料）→
+        </Link>
+      ) : null}
 
       {/* タイトル・メタ */}
       <div>

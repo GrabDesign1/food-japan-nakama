@@ -1,0 +1,206 @@
+"use server";
+
+// カートの操作と、Stripe Checkout の開始。2026-11-29。
+//
+// ⚠️⚠️ **金額はすべてサーバーで計算する。** クライアントから渡された金額を信じない
+//    （既存の課金で踏んだ「決済額の未検証でPremium昇格」と同じ穴を作らない）。
+// ⚠️ destination charge で、Stripeが出店者へ直接送金する。NAKAMAは資金を保持しない。
+
+import { revalidatePath } from "next/cache";
+import { getSessionUser } from "@/lib/auth";
+import { getOrCreateMemberForUser } from "@/lib/member";
+import { prisma } from "@/lib/db";
+import { stripe } from "@/lib/stripe";
+import { quoteCart } from "@/lib/cart";
+import { checkPurchasable, generateOrderCode } from "@/lib/ec-core";
+import { PREFECTURES } from "@/lib/member-taxonomy";
+
+export type CartState = { ok?: string; error?: string; redirectTo?: string };
+
+const s = (v: FormDataEntryValue | null) => (typeof v === "string" ? v.trim() : "");
+
+async function me() {
+  const su = await getSessionUser();
+  if (!su) return null;
+  return getOrCreateMemberForUser(su);
+}
+
+/** カートに入れる。 */
+export async function addToCart(_prev: CartState, fd: FormData): Promise<CartState> {
+  const m = await me();
+  if (!m) return { error: "ログインしてからお試しください。" };
+
+  const offeringId = s(fd.get("offeringId"));
+  const quantity = Math.trunc(Number(s(fd.get("quantity")) || "1"));
+
+  const o = await prisma.offering.findUnique({
+    where: { id: offeringId },
+    include: { member: { include: { shop: true } } },
+  });
+  if (!o) return { error: "商品が見つかりませんでした。" };
+
+  const shop = o.member.shop;
+  if (!shop) return { error: "このお店は販売していません。" };
+  // ⚠️ 自分の商品は買えない（手数料だけ発生する無意味な取引になる）
+  if (o.memberId === m.id) return { error: "ご自身の商品は購入できません。" };
+
+  const check = checkPurchasable(
+    {
+      ecEnabled: o.ecEnabled, ecPrice: o.ecPrice, ecStock: o.ecStock,
+      ecMinQuantity: o.ecMinQuantity,
+      shopIsOpen: shop.isOpen, shopChargesEnabled: shop.stripeChargesEnabled,
+    },
+    quantity
+  );
+  if (!check.ok) return { error: check.reason };
+
+  const cart = await prisma.cart.upsert({
+    where: { memberId_shopId: { memberId: m.id, shopId: shop.id } },
+    create: { memberId: m.id, shopId: shop.id },
+    update: {},
+  });
+  await prisma.cartItem.upsert({
+    where: { cartId_offeringId: { cartId: cart.id, offeringId: o.id } },
+    create: { cartId: cart.id, offeringId: o.id, quantity },
+    update: { quantity },
+  });
+
+  revalidatePath("/cart");
+  return { ok: "カートに入れました。" };
+}
+
+export async function updateCartItem(_prev: CartState, fd: FormData): Promise<CartState> {
+  const m = await me();
+  if (!m) return { error: "ログインしてからお試しください。" };
+  const offeringId = s(fd.get("offeringId"));
+  const quantity = Math.trunc(Number(s(fd.get("quantity")) || "0"));
+
+  // ⚠️ 自分のカートの行しか触れない
+  const item = await prisma.cartItem.findFirst({
+    where: { offeringId, cart: { memberId: m.id } },
+  });
+  if (!item) return { error: "カートに見つかりませんでした。" };
+
+  if (quantity <= 0) {
+    await prisma.cartItem.delete({ where: { id: item.id } });
+    revalidatePath("/cart");
+    return { ok: "削除しました。" };
+  }
+  await prisma.cartItem.update({ where: { id: item.id }, data: { quantity } });
+  revalidatePath("/cart");
+  return { ok: "数量を変えました。" };
+}
+
+/**
+ * 決済へ。Stripe Checkout のURLを返す。
+ *
+ * ⚠️ 在庫はここでは減らさない。**決済が完了したWebhookで減らす**。
+ *    ここで減らすと、決済をやめた人のぶんだけ在庫が消える。
+ */
+export async function startCheckout(_prev: CartState, fd: FormData): Promise<CartState> {
+  const m = await me();
+  if (!m) return { error: "ログインしてからお試しください。" };
+  if (!stripe) return { error: "いま決済を受け付けられません。事務局にご連絡ください。" };
+
+  const shopId = s(fd.get("shopId"));
+  const shipPrefecture = s(fd.get("shipPrefecture"));
+  if (!PREFECTURES.includes(shipPrefecture)) return { error: "お届け先の都道府県を選んでください。" };
+
+  const ship = {
+    shipName: s(fd.get("shipName")),
+    shipPostalCode: s(fd.get("shipPostalCode")),
+    shipPrefecture,
+    shipAddress: s(fd.get("shipAddress")),
+    shipPhone: s(fd.get("shipPhone")),
+    shipNote: s(fd.get("shipNote")) || null,
+  };
+  for (const [k, label] of [
+    ["shipName", "お届け先のお名前"], ["shipPostalCode", "郵便番号"],
+    ["shipAddress", "住所"], ["shipPhone", "電話番号"],
+  ] as const) {
+    if (!ship[k]) return { error: `${label}を入れてください。` };
+  }
+
+  // ⚠️ 金額はここで確定する。クライアントの値は一切使わない。
+  const q = await quoteCart(m.id, shopId, shipPrefecture);
+  if (!q.ok) return { error: q.error };
+
+  const shop = await prisma.shop.findUnique({ where: { id: shopId } });
+  if (!shop?.stripeAccountId || !shop.stripeChargesEnabled) {
+    return { error: "このお店はいま決済を受け付けられません。" };
+  }
+
+  const code = generateOrderCode(new Date());
+  const base = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+
+  const order = await prisma.shopOrder.create({
+    data: {
+      code, shopId, buyerMemberId: m.id, status: "pending",
+      subtotal: q.quote.subtotal,
+      shippingFee: q.quote.shippingFee,
+      buyerFeeRate: q.quote.buyerFeeRate, buyerFeeAmount: q.quote.buyerFeeAmount,
+      sellerFeeRate: q.quote.sellerFeeRate, sellerFeeAmount: q.quote.sellerFeeAmount,
+      feeAmount: q.quote.feeAmount,
+      payoutAmount: q.quote.payoutAmount,
+      chargeAmount: q.quote.chargeAmount,
+      ...ship,
+      items: {
+        create: q.lines.map((l) => ({
+          offeringId: l.offeringId,
+          titleSnapshot: l.title,
+          priceSnapshot: l.unitPrice,
+          imageSnapshot: l.image,
+          quantity: l.quantity,
+          lineTotal: l.lineTotal,
+        })),
+      },
+    },
+  });
+
+  try {
+    const session = await stripe.checkout.sessions.create({
+      mode: "payment",
+      currency: "jpy",
+      // ⚠️ 明細は「商品」「送料」「購入手数料」を分けて見せる。
+      //    購入手数料を黙って足すと、特商法の「商品代金以外の必要料金」に反する。
+      line_items: [
+        ...q.lines.map((l) => ({
+          quantity: l.quantity,
+          price_data: {
+            currency: "jpy",
+            unit_amount: l.unitPrice,
+            product_data: { name: l.title },
+          },
+        })),
+        ...(q.quote.shippingFee > 0
+          ? [{ quantity: 1, price_data: { currency: "jpy", unit_amount: q.quote.shippingFee, product_data: { name: "送料" } } }]
+          : []),
+        ...(q.quote.buyerFeeAmount > 0
+          ? [{ quantity: 1, price_data: { currency: "jpy", unit_amount: q.quote.buyerFeeAmount, product_data: { name: "購入手数料" } } }]
+          : []),
+      ],
+      payment_intent_data: {
+        // ⚠️ ここが肝。Stripeが出店者へ直接送金し、NAKAMAは手数料だけ受け取る。
+        //    NAKAMAの口座を資金が通過しないので、資金移動業の論点を避けられる。
+        application_fee_amount: q.quote.feeAmount,
+        transfer_data: { destination: shop.stripeAccountId },
+        metadata: { nakama_order_code: code },
+      },
+      client_reference_id: code,
+      metadata: { nakama_order_code: code, nakama_shop_id: shopId },
+      success_url: `${base}/orders/${code}?paid=1`,
+      cancel_url: `${base}/cart?canceled=${code}`,
+    });
+
+    await prisma.shopOrder.update({
+      where: { id: order.id },
+      data: { stripeCheckoutId: session.id },
+    });
+    if (!session.url) return { error: "決済画面を開けませんでした。もう一度お試しください。" };
+    return { redirectTo: session.url };
+  } catch (e) {
+    // 決済を始められなかった注文は残さない
+    await prisma.shopOrder.delete({ where: { id: order.id } }).catch(() => {});
+    return { error: e instanceof Error ? e.message : "決済を開始できませんでした。" };
+  }
+}

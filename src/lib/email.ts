@@ -1261,3 +1261,84 @@ export async function notifyChannelMention(params: {
     }),
   });
 }
+
+// ── EC（2026-11-29）───────────────────────────────────
+// ⚠️ 注文メールは「買い手」「出店者」の両方へ出す。出店者が気づかないと発送されない。
+
+export async function notifyShopOrderPaid(params: {
+  buyerEmails: string[];
+  sellerEmails: string[];
+  code: string;
+  shopName: string;
+  items: { title: string; quantity: number; lineTotal: number }[];
+  subtotal: number;
+  shippingFee: number;
+  buyerFeeAmount: number;
+  chargeAmount: number;
+  payoutAmount: number;
+  shipName: string;
+  shipPrefecture: string;
+}): Promise<void> {
+  const yen = (n: number) => `${n.toLocaleString()}円`;
+  const rows = params.items
+    .map((i) => `<tr><td>${esc(i.title)}</td><td align="right">${i.quantity}</td><td align="right">${yen(i.lineTotal)}</td></tr>`)
+    .join("");
+
+  if (params.buyerEmails.length > 0) {
+    await send({
+      to: params.buyerEmails,
+      subject: `【NAKAMA】ご注文ありがとうございます（${params.code}）`,
+      html: `
+        <p>${esc(params.shopName)} へのご注文を承りました。</p>
+        <p>注文番号：<strong>${esc(params.code)}</strong></p>
+        <table cellpadding="6" border="0">${rows}
+          <tr><td>商品代金</td><td></td><td align="right">${yen(params.subtotal)}</td></tr>
+          <tr><td>送料</td><td></td><td align="right">${yen(params.shippingFee)}</td></tr>
+          ${params.buyerFeeAmount > 0 ? `<tr><td>購入手数料</td><td></td><td align="right">${yen(params.buyerFeeAmount)}</td></tr>` : ""}
+          <tr><td><strong>お支払い額</strong></td><td></td><td align="right"><strong>${yen(params.chargeAmount)}</strong></td></tr>
+        </table>
+        <p>発送されましたら、追跡番号をご連絡します。</p>
+        <p><a href="${APP_URL}/orders/${esc(params.code)}">注文の詳細を見る</a></p>
+      `,
+    });
+  }
+
+  if (params.sellerEmails.length > 0) {
+    await send({
+      to: params.sellerEmails,
+      subject: `【NAKAMA】ご注文が入りました（${params.code}）`,
+      html: `
+        <p>ご注文が入りました。発送の準備をお願いします。</p>
+        <p>注文番号：<strong>${esc(params.code)}</strong></p>
+        <p>お届け先：${esc(params.shipName)} 様（${esc(params.shipPrefecture)}）</p>
+        <table cellpadding="6" border="0">${rows}
+          <tr><td>商品代金</td><td></td><td align="right">${yen(params.subtotal)}</td></tr>
+          <tr><td>送料</td><td></td><td align="right">${yen(params.shippingFee)}</td></tr>
+          <tr><td><strong>お受け取り額</strong></td><td></td><td align="right"><strong>${yen(params.payoutAmount)}</strong></td></tr>
+        </table>
+        <p><a href="${APP_URL}/shop-admin/orders">発送の登録をする</a></p>
+      `,
+    });
+  }
+}
+
+export async function notifyShopOrderShipped(params: {
+  buyerEmails: string[];
+  code: string;
+  shopName: string;
+  carrier: string | null;
+  trackingNumber: string | null;
+}): Promise<void> {
+  if (params.buyerEmails.length === 0) return;
+  await send({
+    to: params.buyerEmails,
+    subject: `【NAKAMA】発送しました（${params.code}）`,
+    html: `
+      <p>${esc(params.shopName)} より、ご注文の品を発送しました。</p>
+      <p>注文番号：<strong>${esc(params.code)}</strong></p>
+      ${params.carrier ? `<p>運送会社：${esc(params.carrier)}</p>` : ""}
+      ${params.trackingNumber ? `<p>追跡番号：${esc(params.trackingNumber)}</p>` : ""}
+      <p><a href="${APP_URL}/orders/${esc(params.code)}">注文の詳細を見る</a></p>
+    `,
+  });
+}

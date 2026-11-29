@@ -39,6 +39,11 @@ const NAV: NavItem[] = [
 
   // ── 商いを動かす
   { label: "売りたい・探している", href: "/ledger", ready: true, section: "商いを動かす" },
+  // ── EC（2026-11-29）。台帳の出品がそのまま商品になる。出店無料・売れたときだけ手数料
+  { label: "ストア（買う）", href: "/market", ready: true, section: "商いを動かす" },
+  { label: "お店の管理（売る）", href: "/shop-admin", ready: true, section: "商いを動かす" },
+  { label: "カート", href: "/cart", ready: true, section: "商いを動かす" },
+  { label: "購入履歴", href: "/orders", ready: true, section: "商いを動かす" },
   { label: "進行中の活動", href: "/deals", ready: true, section: "商いを動かす" },
   { label: "共創プロジェクト", href: "/projects", ready: true, section: "商いを動かす" },
   { label: "お気に入り", href: "/favorites", ready: true, section: "商いを動かす" },

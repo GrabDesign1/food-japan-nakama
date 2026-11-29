@@ -1,0 +1,169 @@
+"use server";
+
+// 出店まわりのServer Action。2026-11-29。
+//
+// 第一原則：**動いた時にだけ手数料を頂戴する**。出店は無料。ここで課金しない。
+// ⚠️ 自分の店しか触れないこと。memberId で必ず絞る。
+
+import { revalidatePath } from "next/cache";
+import { getSessionUser } from "@/lib/auth";
+import { getOrCreateMemberForUser } from "@/lib/member";
+import { prisma } from "@/lib/db";
+import { normalizeSlug, validateSlug, canOpenShop } from "@/lib/shop";
+import {
+  createConnectAccount,
+  createOnboardingLink,
+  createLoginLink,
+  syncConnectStatus,
+} from "@/lib/stripe-connect";
+
+export type ActionState = { ok?: string; error?: string; redirectTo?: string };
+
+async function me() {
+  const su = await getSessionUser();
+  if (!su) return null;
+  return getOrCreateMemberForUser(su);
+}
+
+const s = (v: FormDataEntryValue | null) => (typeof v === "string" ? v.trim() : "");
+
+/** 出店申請（下書きの作成・更新）。無料。 */
+export async function saveShop(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const m = await me();
+  if (!m) return { error: "ログインしてからお試しください。" };
+
+  const name = s(fd.get("name"));
+  if (!name) return { error: "お店の名前を入れてください。" };
+
+  const slug = normalizeSlug(s(fd.get("slug")));
+  const slugError = validateSlug(slug);
+  if (slugError) return { error: slugError };
+
+  const taken = await prisma.shop.findFirst({
+    where: { slug, memberId: { not: m.id } },
+    select: { id: true },
+  });
+  if (taken) return { error: "このURLはすでに使われています。別の文字列にしてください。" };
+
+  const data = {
+    name,
+    slug,
+    description: s(fd.get("description")) || null,
+    // ── 特定商取引法に基づく表記 ──
+    // ⚠️ 販売業者は出店者。既存の /tokushoho（NAKAMA自身のもの）とは別物。
+    legalName: s(fd.get("legalName")) || null,
+    legalManager: s(fd.get("legalManager")) || null,
+    legalPostalCode: s(fd.get("legalPostalCode")) || null,
+    legalAddress: s(fd.get("legalAddress")) || null,
+    legalPhone: s(fd.get("legalPhone")) || null,
+    legalEmail: s(fd.get("legalEmail")) || null,
+    legalReturnPolicy: s(fd.get("legalReturnPolicy")) || null,
+    liquorLicenseNo: s(fd.get("liquorLicenseNo")) || null,
+  };
+
+  await prisma.shop.upsert({
+    where: { memberId: m.id },
+    create: { memberId: m.id, ...data },
+    update: data,
+  });
+
+  revalidatePath("/shop-admin");
+  return { ok: "保存しました。" };
+}
+
+/** 事務局に審査を出す。 */
+export async function submitShopForReview(): Promise<ActionState> {
+  const m = await me();
+  if (!m) return { error: "ログインしてからお試しください。" };
+
+  const shop = await prisma.shop.findUnique({ where: { memberId: m.id } });
+  if (!shop) return { error: "先にお店の情報を保存してください。" };
+
+  // 特商法の必須項目が埋まっていないと審査に出せない
+  const missing: string[] = [];
+  if (!shop.legalName?.trim()) missing.push("販売業者名");
+  if (!shop.legalManager?.trim()) missing.push("運営統括責任者");
+  if (!shop.legalAddress?.trim()) missing.push("所在地");
+  if (!shop.legalPhone?.trim()) missing.push("電話番号");
+  if (missing.length > 0) {
+    return { error: `特定商取引法の表記が足りません：${missing.join("・")}。法律で省略できない項目です。` };
+  }
+
+  await prisma.shop.update({
+    where: { id: shop.id },
+    data: { reviewStatus: "pending", reviewNote: null },
+  });
+  revalidatePath("/shop-admin");
+  return { ok: "審査に出しました。事務局からご連絡します。" };
+}
+
+/** Stripeの本人確認へ進む。URLを返すのでクライアントで遷移する。 */
+export async function startStripeOnboarding(): Promise<ActionState> {
+  const m = await me();
+  if (!m) return { error: "ログインしてからお試しください。" };
+
+  const shop = await prisma.shop.findUnique({ where: { memberId: m.id } });
+  if (!shop) return { error: "先にお店の情報を保存してください。" };
+
+  const base = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+  try {
+    let accountId = shop.stripeAccountId;
+    if (!accountId) {
+      const emails = await prisma.user.findMany({
+        where: { memberId: m.id },
+        select: { email: true },
+        take: 1,
+      });
+      const email = shop.legalEmail || emails[0]?.email;
+      if (!email) return { error: "連絡先メールアドレスが分かりませんでした。" };
+      accountId = await createConnectAccount({ shopId: shop.id, email, shopName: shop.name });
+    }
+    const url = await createOnboardingLink({
+      stripeAccountId: accountId,
+      returnUrl: `${base}/shop-admin?stripe=done`,
+      refreshUrl: `${base}/shop-admin?stripe=retry`,
+    });
+    return { redirectTo: url };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Stripeに接続できませんでした。" };
+  }
+}
+
+/** Stripeの状態を取り込み直す。審査済みかつ決済可能なら店を公開する。 */
+export async function refreshStripeStatus(): Promise<ActionState> {
+  const m = await me();
+  if (!m) return { error: "ログインしてからお試しください。" };
+  const shop = await prisma.shop.findUnique({ where: { memberId: m.id } });
+  if (!shop) return { error: "お店がまだありません。" };
+
+  try {
+    await syncConnectStatus(shop.id);
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Stripeに接続できませんでした。" };
+  }
+
+  const fresh = await prisma.shop.findUnique({ where: { id: shop.id } });
+  if (!fresh) return { error: "お店が見つかりませんでした。" };
+
+  const gate = canOpenShop(fresh);
+  if (gate.ok && !fresh.isOpen) {
+    await prisma.shop.update({ where: { id: fresh.id }, data: { isOpen: true } });
+    revalidatePath("/shop-admin");
+    return { ok: "お店を公開しました。" };
+  }
+  revalidatePath("/shop-admin");
+  return gate.ok ? { ok: "最新の状態にしました。" } : { ok: `あと：${gate.missing.join("・")}` };
+}
+
+/** Stripeの管理画面（入金履歴）へ。 */
+export async function openStripeDashboard(): Promise<ActionState> {
+  const m = await me();
+  if (!m) return { error: "ログインしてからお試しください。" };
+  const shop = await prisma.shop.findUnique({ where: { memberId: m.id } });
+  if (!shop?.stripeAccountId) return { error: "Stripeの登録がまだです。" };
+  try {
+    return { redirectTo: await createLoginLink(shop.stripeAccountId) };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Stripeに接続できませんでした。" };
+  }
+}

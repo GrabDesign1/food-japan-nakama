@@ -1,0 +1,145 @@
+"use client";
+
+// お会計。2026-11-29。
+// ⚠️ 金額はサーバーで確定する。ここに出す数字は「都道府県を選んだ時点の見積」。
+//    最終的な請求額はサーバーが計算し直す。
+
+import { useActionState, useState, useTransition } from "react";
+import { useRouter, usePathname } from "next/navigation";
+import { startCheckout, type CartState } from "../../actions";
+import { btn, input } from "@/lib/ui";
+
+type Line = { offeringId: string; title: string; quantity: number; lineTotal: number };
+type Quote = {
+  subtotal: number; shippingFee: number; buyerFeeRate: number;
+  buyerFeeAmount: number; chargeAmount: number;
+} | null;
+
+const yen = (n: number) => `${n.toLocaleString()}円`;
+
+export function CheckoutForm({
+  shopId, shopName, lines, prefectures, initialQuote, initialPrefecture, quoteError, defaults,
+}: {
+  shopId: string; shopName: string; lines: Line[];
+  prefectures: readonly string[];
+  initialQuote: Quote; initialPrefecture: string; quoteError: string | null;
+  defaults: { name: string; postalCode: string; address: string; phone: string };
+}) {
+  const [state, action, pending] = useActionState<CartState, FormData>(
+    async (prev, fd) => {
+      const r = await startCheckout(prev, fd);
+      if (r.redirectTo) window.location.href = r.redirectTo;
+      return r;
+    },
+    {}
+  );
+  const [pref, setPref] = useState(initialPrefecture);
+  const router = useRouter();
+  const pathname = usePathname();
+  const [recalcing, startRecalc] = useTransition();
+
+  // ⚠️ 送料は都道府県で変わる。選び直したらサーバーで計算し直す
+  //    （画面側で金額を組み立てない。請求額はサーバーが正）。
+  function onPrefChange(v: string) {
+    setPref(v);
+    startRecalc(() => router.replace(`${pathname}?pref=${encodeURIComponent(v)}`, { scroll: false }));
+  }
+
+  return (
+    <form action={action} className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_320px]">
+      <input type="hidden" name="shopId" value={shopId} />
+
+      <div className="space-y-5">
+        <h2 className="text-[16px] font-bold text-[var(--ink)]">お届け先</h2>
+        <F label="お名前" required>
+          <input name="shipName" required defaultValue={defaults.name} className={input()} />
+        </F>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-[160px_1fr]">
+          <F label="郵便番号" required>
+            <input name="shipPostalCode" required defaultValue={defaults.postalCode} className={input()} />
+          </F>
+          <F label="都道府県" required hint="送料はここで決まります。">
+            <select
+              name="shipPrefecture" required value={pref}
+              onChange={(e) => onPrefChange(e.target.value)}
+              className={input()}
+            >
+              <option value="">選んでください</option>
+              {prefectures.map((p) => <option key={p} value={p}>{p}</option>)}
+            </select>
+          </F>
+        </div>
+        <F label="住所（市区町村・番地・建物）" required>
+          <input name="shipAddress" required defaultValue={defaults.address} className={input()} />
+        </F>
+        <F label="電話番号" required hint="運送会社からのご連絡に使います。">
+          <input name="shipPhone" required defaultValue={defaults.phone} className={input()} />
+        </F>
+        <F label="ご要望">
+          <textarea name="shipNote" rows={3} className={input()} />
+        </F>
+      </div>
+
+      <aside className="h-fit rounded-[12px] border border-[var(--line)] bg-white p-5 lg:sticky lg:top-6">
+        <p className="text-[13px] font-bold text-[var(--ink)]">{shopName}</p>
+        <ul className="mt-3 space-y-1.5 text-[13px] text-[var(--ink-2)]">
+          {lines.map((l) => (
+            <li key={l.offeringId} className="flex gap-2">
+              <span className="min-w-0 flex-1 truncate">{l.title}</span>
+              <span className="shrink-0 text-[var(--muted)]">×{l.quantity}</span>
+              <span className="shrink-0">{yen(l.lineTotal)}</span>
+            </li>
+          ))}
+        </ul>
+
+        <div className="mt-4 space-y-1.5 border-t border-[var(--line-soft)] pt-4 text-[13px]">
+          <Row label="商品代金" value={initialQuote ? yen(initialQuote.subtotal) : "—"} />
+          <Row label="送料" value={recalcing ? "計算しています…" : initialQuote ? yen(initialQuote.shippingFee) : "都道府県を選ぶと出ます"} />
+          {initialQuote && initialQuote.buyerFeeAmount > 0 ? (
+            <Row label={`購入手数料（${initialQuote.buyerFeeRate / 100}%）`} value={yen(initialQuote.buyerFeeAmount)} />
+          ) : null}
+        </div>
+        <div className="mt-3 flex items-baseline justify-between border-t border-[var(--line-soft)] pt-3">
+          <span className="text-[13px] font-bold text-[var(--ink)]">お支払い額</span>
+          <span className="text-[20px] font-bold text-[var(--ink)]">
+            {initialQuote ? yen(initialQuote.chargeAmount) : "—"}
+          </span>
+        </div>
+
+        {quoteError ? <p className="mt-3 text-[12px] leading-5 text-[#b3261e]">{quoteError}</p> : null}
+        {state.error ? <p className="mt-3 text-[12px] leading-5 text-[#b3261e]">{state.error}</p> : null}
+
+        <button
+          type="submit" disabled={pending || recalcing || !initialQuote}
+          className={`${btn("primary")} mt-4 w-full justify-center`}
+        >
+          {pending ? "決済画面へ移動しています…" : "お支払いへ進む"}
+        </button>
+        <p className="mt-3 text-[11px] leading-5 text-[var(--muted)]">
+          お支払いは Stripe の画面で行います。カード情報をNAKAMAが保持することはありません。
+        </p>
+      </aside>
+    </form>
+  );
+}
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <span className="text-[var(--muted)]">{label}</span>
+      <span className="text-[var(--ink-2)]">{value}</span>
+    </div>
+  );
+}
+
+function F({ label, required, hint, children }: { label: string; required?: boolean; hint?: string; children: React.ReactNode }) {
+  return (
+    <label className="block">
+      <span className="mb-1 block text-[13px] font-bold text-[var(--ink)]">
+        {label}{required ? <span className="ml-1 text-[#b3261e]">必須</span> : null}
+      </span>
+      {children}
+      {hint ? <span className="mt-1 block text-[12px] leading-[17px] text-[var(--muted)]">{hint}</span> : null}
+    </label>
+  );
+}

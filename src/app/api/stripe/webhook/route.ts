@@ -8,6 +8,7 @@ import { stripe, PLANS } from "@/lib/stripe";
 import { prisma } from "@/lib/db";
 import { fulfillPaidOrder, revokeRefundedOrder } from "@/lib/billing";
 import { grantMonthlyMemberCredits } from "@/lib/contact-credits";
+import { fulfillShopOrder, cancelPendingShopOrder } from "@/lib/shop-order";
 
 export async function POST(req: NextRequest) {
   const sig = req.headers.get("stripe-signature");
@@ -56,6 +57,19 @@ export async function POST(req: NextRequest) {
         // 非同期決済（コンビニ等）を有効化した場合、入金前に有効化しない
         if (session.payment_status !== "paid") break;
 
+        // EC注文（2026-11-29）。出店者への送金はStripeがやる（destination charge）。
+        // ここでやるのは「支払額の突合・在庫の減算・カートの掃除・通知」だけ。
+        const shopOrderCode = session.metadata?.nakama_order_code;
+        if (shopOrderCode) {
+          await fulfillShopOrder(shopOrderCode, {
+            paymentIntentId: idOf(session.payment_intent as string | { id: string } | null),
+            amountTotal: session.amount_total ?? null,
+            currency: session.currency ?? null,
+            sessionId: session.id,
+          });
+          break;
+        }
+
         // 一回払い（掲載オプション・紹介クレジット）：注文IDで履行。金額はサーバー側で突合する
         const billingOrderId = session.metadata?.billingOrderId;
         if (billingOrderId) {
@@ -83,6 +97,15 @@ export async function POST(req: NextRequest) {
       case "checkout.session.async_payment_failed":
       case "checkout.session.expired": {
         const session = event.data.object as Stripe.Checkout.Session;
+        // EC注文（2026-11-29）。在庫は決済完了まで減らしていないので、戻す処理は要らない。
+        const shopOrderCode = session.metadata?.nakama_order_code;
+        if (shopOrderCode) {
+          await cancelPendingShopOrder(
+            shopOrderCode,
+            event.type === "checkout.session.expired" ? "期限切れ" : "決済失敗"
+          );
+          break;
+        }
         const billingOrderId = session.metadata?.billingOrderId;
         if (billingOrderId) {
           await prisma.billingOrder.updateMany({

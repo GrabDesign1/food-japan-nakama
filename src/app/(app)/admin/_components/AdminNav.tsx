@@ -18,7 +18,8 @@ export type AdminNavKey =
   | "audit"
   | "crm"
   | "community"
-  | "matching";
+  | "matching"
+  | "shops";
 
 const PAGES: { key: AdminNavKey; label: string; href: string }[] = [
   { key: "top", label: "事務局管理", href: "/admin" },
@@ -26,6 +27,8 @@ const PAGES: { key: AdminNavKey; label: string; href: string }[] = [
   { key: "community", label: "コミュニティとお金", href: "/admin/community" },
   { key: "members", label: "会員管理", href: "/admin/members" },
   { key: "listings", label: "掲載の監視", href: "/admin/listings" },
+  // EC の出店審査（2026-11-29）。特商法・酒類免許・Stripe本人確認を見る
+  { key: "shops", label: "出店審査", href: "/admin/shops" },
   // 売りたい × 探している の組み合わせ（2026-11-26）。つなぐのは人の手
   { key: "matching", label: "つなぐ候補", href: "/admin/matching" },
   { key: "inquiries", label: "問い合わせ・応募の状況", href: "/admin/inquiries" },

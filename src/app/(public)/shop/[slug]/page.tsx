@@ -1,0 +1,111 @@
+// お店のページ（公開）。2026-11-29。
+//
+// ⚠️ 販売業者は**出店者**。NAKAMAではない。ページの下に必ず特商法へのリンクを出す。
+// ⚠️ 公開中（isOpen）の店だけ。審査前・停止中の店は 404 にする。
+import Link from "next/link";
+import Image from "next/image";
+import { notFound } from "next/navigation";
+import type { Metadata } from "next";
+import { prisma } from "@/lib/db";
+import { getOpenShopBySlug } from "@/lib/shop";
+import { shippingTypeLabel } from "@/lib/ec-core";
+import { eyebrowCls, h1Cls, h2Cls } from "@/lib/ui";
+
+const yen = (n: number) => `${n.toLocaleString()}円`;
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params;
+  const shop = await getOpenShopBySlug(slug);
+  if (!shop) return { title: "お店が見つかりません" };
+  return {
+    title: shop.name,
+    description: shop.description ?? `${shop.name}のオンラインショップ`,
+  };
+}
+
+export default async function ShopPage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const shop = await getOpenShopBySlug(slug);
+  if (!shop) notFound();
+
+  const items = await prisma.offering.findMany({
+    where: { memberId: shop.memberId, ecEnabled: true, isPublic: true },
+    orderBy: { updatedAt: "desc" },
+  });
+
+  return (
+    <div className="mx-auto max-w-[1000px] px-5 py-8">
+      {shop.headerUrl ? (
+        <div className="relative mb-6 aspect-[3/1] w-full overflow-hidden rounded-[14px] bg-[var(--line-soft)]">
+          <Image src={shop.headerUrl} alt="" fill className="object-cover" sizes="(max-width: 1000px) 100vw, 1000px" />
+        </div>
+      ) : null}
+
+      <p className={eyebrowCls}>NAKAMA ストア</p>
+      <h1 className={`${h1Cls} mt-1`}>{shop.name}</h1>
+      {shop.member.prefecture ? (
+        <p className="mt-1 text-[13px] text-[var(--muted)]">{shop.member.prefecture}</p>
+      ) : null}
+      {shop.description ? (
+        <p className="mt-4 max-w-[680px] whitespace-pre-wrap text-[14px] leading-7 text-[var(--ink-2)]">
+          {shop.description}
+        </p>
+      ) : null}
+
+      <h2 className={`${h2Cls} mt-10`}>商品</h2>
+      {items.length === 0 ? (
+        <p className="mt-3 text-[13px] text-[var(--muted)]">
+          いま販売している商品はありません。順次ならびます。
+        </p>
+      ) : (
+        <ul className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {items.map((o) => {
+            const soldOut = o.ecStock !== null && o.ecStock <= 0;
+            return (
+              <li key={o.id}>
+                <Link
+                  href={`/ledger/${o.id}`}
+                  className="block overflow-hidden rounded-[12px] border border-[var(--line)] bg-white transition hover:border-[var(--ink-2)]"
+                >
+                  <div className="relative aspect-[4/3] w-full bg-[var(--line-soft)]">
+                    {o.imageUrls[0] ? (
+                      <Image src={o.imageUrls[0]} alt="" fill className="object-cover" sizes="(max-width: 640px) 100vw, 33vw" />
+                    ) : null}
+                    {soldOut ? (
+                      <span className="absolute left-3 top-3 rounded-full bg-[var(--ink)] px-3 py-1 text-[11px] text-white">
+                        売り切れ
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="p-4">
+                    <p className="line-clamp-2 text-[14px] font-bold leading-6 text-[var(--ink)]">{o.title}</p>
+                    <p className="mt-2 text-[16px] font-bold text-[var(--ink)]">
+                      {o.ecPrice ? yen(o.ecPrice) : "価格はお問い合わせ"}
+                    </p>
+                    <p className="mt-1 text-[12px] text-[var(--muted)]">
+                      {shippingTypeLabel(o.ecShippingType)}
+                      {o.ecMinQuantity && o.ecMinQuantity > 1 ? `／${o.ecMinQuantity}個から` : ""}
+                    </p>
+                  </div>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {/* ⚠️ 法令上、ここへの導線は必須。消さないこと。 */}
+      <footer className="mt-14 border-t border-[var(--line)] pt-5 text-[12px] leading-6 text-[var(--muted)]">
+        <p>
+          このお店の商品は <strong className="text-[var(--ink)]">{shop.legalName ?? shop.name}</strong> が販売しています。
+          NAKAMAは取引の場を提供しています。
+        </p>
+        <p className="mt-1">
+          <Link href={`/shop/${shop.slug}/tokushoho`} className="underline hover:text-[var(--ink-2)]">
+            特定商取引法に基づく表記
+          </Link>
+        </p>
+      </footer>
+    </div>
+  );
+}
