@@ -10,6 +10,7 @@ import { getMyShop, getShopDashboard, canOpenShop } from "@/lib/shop";
 import { prisma } from "@/lib/db";
 import { formatRate } from "@/lib/ec-core";
 import { resolveFeeRates } from "@/lib/ec";
+import { getShopRisk } from "@/lib/shop";
 import { btn, eyebrowCls, h1Cls, h2Cls } from "@/lib/ui";
 import { StripeButton } from "./_components/StripeButtons";
 import { SubmitReviewButton } from "./_components/SubmitReviewButton";
@@ -26,10 +27,11 @@ export default async function ShopAdminPage() {
 
   if (!shop) return <NotYet />;
 
-  const [dash, rates, ecItems] = await Promise.all([
+  const [dash, rates, ecItems, risk] = await Promise.all([
     getShopDashboard(shop.id),
     resolveFeeRates(shop.id),
     prisma.offering.count({ where: { memberId: me.id, ecEnabled: true } }),
+    getShopRisk(shop.id),
   ]);
   const gate = canOpenShop(shop);
 
@@ -113,6 +115,32 @@ export default async function ShopAdminPage() {
         お客様 {formatRate(rates.buyerFeeRate)} ／ あなた {formatRate(rates.sellerFeeRate)}。
         これまでの手数料は {yen(dash.fee)} です。
       </p>
+
+      {/* ── 入金と上限（2026-11-29）──
+          ⚠️ 出店者に黙って制限をかけない。理由と、外れる条件まで出す。 */}
+      {!risk.trusted ? (
+        <section className="mt-6 rounded-[12px] border border-[var(--line)] bg-[#fafbfb] p-5">
+          <h2 className="text-[14px] font-bold text-[var(--ink)]">はじめのうちの決まりごと</h2>
+          <ul className="mt-2 space-y-1 text-[13px] leading-6 text-[var(--ink-2)]">
+            <li>・売上のお振り込みは、ご注文から<strong>{risk.payoutDelayDays}日後</strong>です</li>
+            <li>
+              ・1回のご注文は
+              <strong>{risk.maxOrderAmount === null ? "上限なし" : `${risk.maxOrderAmount.toLocaleString()}円まで`}</strong>
+              です
+            </li>
+          </ul>
+          <p className="mt-2 text-[12px] leading-5 text-[var(--muted)]">
+            {risk.reason}
+            <br />
+            お客様に商品が届いてからお支払いする仕組みです。実績がたまると自動で外れます。
+            お急ぎの事情があれば、事務局までご連絡ください。
+          </p>
+        </section>
+      ) : (
+        <p className="mt-6 text-[12px] leading-5 text-[var(--muted)]">
+          お振り込みはご注文から{risk.payoutDelayDays}日後です。1回のご注文の上限はありません。
+        </p>
+      )}
 
       {/* ── 導線 ── */}
       <section className="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-2">

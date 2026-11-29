@@ -4,6 +4,8 @@
 // ⚠️ ここに「出店料」「月額」の概念を持ち込まないこと。約束が崩れる。
 
 import { prisma } from "@/lib/db";
+import { stripe } from "@/lib/stripe";
+import { evaluateTrust, type TrustResult } from "@/lib/shop-risk";
 import type { Shop } from "@/generated/prisma/client";
 
 /** 出店が公開される条件。3つ全部そろって初めて店が見える。 */
@@ -89,4 +91,71 @@ export async function listShopsForReview() {
     include: { member: { select: { id: true, name: true, prefecture: true, contactName: true } }, feePlan: true },
     orderBy: [{ reviewStatus: "asc" }, { updatedAt: "desc" }],
   });
+}
+// ── 出店者のリスク（入金の据え置き・1件あたりの上限）。純粋ロジック＝src/lib/shop-risk.ts ──
+
+
+/** いまのこの店の、信用と制限。画面にもそのまま出す。 */
+export async function getShopRisk(shopId: string, now = new Date()): Promise<TrustResult> {
+  const shop = await prisma.shop.findUnique({
+    where: { id: shopId },
+    select: { trustedAt: true },
+  });
+
+  const [completedOrders, troubledOrders, firstPaid] = await Promise.all([
+    // 発送まで終わったもの＝実際に商品が相手に渡ったもの
+    prisma.shopOrder.count({ where: { shopId, status: { in: ["shipped", "completed"] } } }),
+    prisma.shopOrder.count({ where: { shopId, status: "refunded" } }),
+    prisma.shopOrder.findFirst({
+      where: { shopId, paidAt: { not: null } },
+      orderBy: { paidAt: "asc" },
+      select: { paidAt: true },
+    }),
+  ]);
+
+  return evaluateTrust(
+    {
+      completedOrders,
+      troubledOrders,
+      firstPaidAt: firstPaid?.paidAt ?? null,
+      trustedAt: shop?.trustedAt ?? null,
+    },
+    now
+  );
+}
+
+/**
+ * 信用を再判定して、DBとStripeに反映する。
+ * 注文が発送済みになったときと、事務局が手で操作したときに呼ぶ。
+ *
+ * ⚠️ Stripeへの反映に失敗しても、DBの値は更新する。
+ *    据え置き日数はStripe側が正だが、ここで例外を投げると発送登録まで巻き添えになる。
+ */
+export async function syncShopRisk(shopId: string, now = new Date()): Promise<TrustResult> {
+  const risk = await getShopRisk(shopId, now);
+
+  const shop = await prisma.shop.update({
+    where: { id: shopId },
+    data: { payoutDelayDays: risk.payoutDelayDays, maxOrderAmount: risk.maxOrderAmount },
+  });
+
+  if (stripe && shop.stripeAccountId && shop.stripePayoutsEnabled) {
+    try {
+      await stripe.accounts.update(shop.stripeAccountId, {
+        settings: {
+          payouts: {
+            schedule: {
+              interval: "weekly",
+              weekly_anchor: "monday",
+              delay_days: risk.payoutDelayDays,
+            },
+          },
+        },
+      });
+    } catch (e) {
+      console.error(`[shop-risk] Stripeの入金予定を更新できませんでした (${shopId}):`, e);
+    }
+  }
+
+  return risk;
 }

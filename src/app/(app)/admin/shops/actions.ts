@@ -8,6 +8,7 @@ import { revalidatePath } from "next/cache";
 import { getSessionUser, isAdminRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { canOpenShop } from "@/lib/shop";
+import { syncShopRisk } from "@/lib/shop";
 
 export type ReviewState = { ok?: string; error?: string };
 
@@ -84,4 +85,39 @@ export async function toggleShopOpen(_prev: ReviewState, fd: FormData): Promise<
   await prisma.shop.update({ where: { id: shopId }, data: { isOpen: !shop.isOpen } });
   revalidatePath("/admin/shops");
   return { ok: shop.isOpen ? "公開を止めました。" : "公開しました。" };
+}
+
+/**
+ * 事務局が手で「信用あり」にする／戻す。
+ * ⚠️ 信用ありにすると、入金の据え置き（14日）と1件あたりの上限（10万円）が外れる。
+ *    長い付き合いのある生産者に機械的な条件を当てないための逃がし口。
+ * ⚠️ 外した瞬間から、その店の事故はNAKAMAが全額かぶる。押す前に相手を確かめること。
+ */
+export async function setShopTrusted(_prev: ReviewState, fd: FormData): Promise<ReviewState> {
+  const su = await getSessionUser();
+  if (!su || !isAdminRole(su.app.role)) return { error: "権限がありません。" };
+
+  const shopId = String(fd.get("shopId") ?? "");
+  const trust = String(fd.get("trust") ?? "") === "1";
+
+  const shop = await prisma.shop.findUnique({ where: { id: shopId } });
+  if (!shop) return { error: "お店が見つかりませんでした。" };
+
+  await prisma.shop.update({
+    where: { id: shopId },
+    data: {
+      trustedAt: trust ? new Date() : null,
+      trustedBy: trust ? su.email : null,
+    },
+  });
+
+  // DBとStripeの入金予定に反映する
+  const risk = await syncShopRisk(shopId);
+
+  revalidatePath("/admin/shops");
+  return {
+    ok: trust
+      ? `「${shop.name}」の制限を外しました（入金は${risk.payoutDelayDays}日据え置き・1件あたりの上限なし）。`
+      : `「${shop.name}」を通常の制限に戻しました（入金${risk.payoutDelayDays}日据え置き・1件あたり${(risk.maxOrderAmount ?? 0).toLocaleString()}円まで）。`,
+  };
 }

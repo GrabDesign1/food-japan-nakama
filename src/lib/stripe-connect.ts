@@ -12,6 +12,7 @@
 
 import { stripe } from "@/lib/stripe";
 import { prisma } from "@/lib/db";
+import { NEW_SHOP_PAYOUT_DELAY_DAYS } from "@/lib/shop-risk";
 
 export class StripeNotConfiguredError extends Error {
   constructor() {
@@ -42,8 +43,15 @@ export async function createConnectAccount(params: {
     },
     settings: {
       payouts: {
-        // 週次入金（Stripeの既定）。出店者が自分で変えられる。
-        schedule: { interval: "weekly", weekly_anchor: "monday" },
+        // ⚠️ 新しい出店者は入金を14日据え置く（商品が届いてから払う）。
+        //    destination charge ではチャージバックがNAKAMAの残高から引かれるため、
+        //    信用が貯まるまで「出す速さ」を絞って損失の上限を作る。
+        //    実績がつくと syncShopRisk() が4日へ戻す。定数＝src/lib/shop-risk.ts
+        schedule: {
+          interval: "weekly",
+          weekly_anchor: "monday",
+          delay_days: NEW_SHOP_PAYOUT_DELAY_DAYS,
+        },
       },
     },
     metadata: { nakama_shop_id: params.shopId },

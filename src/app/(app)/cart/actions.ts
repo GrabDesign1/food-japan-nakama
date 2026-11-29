@@ -13,6 +13,7 @@ import { prisma } from "@/lib/db";
 import { stripe } from "@/lib/stripe";
 import { quoteCart } from "@/lib/cart";
 import { checkPurchasable, generateOrderCode } from "@/lib/ec-core";
+import { checkOrderAmountLimit } from "@/lib/shop-risk";
 import { PREFECTURES } from "@/lib/member-taxonomy";
 
 export type CartState = { ok?: string; error?: string; redirectTo?: string };
@@ -129,6 +130,12 @@ export async function startCheckout(_prev: CartState, fd: FormData): Promise<Car
   if (!shop?.stripeAccountId || !shop.stripeChargesEnabled) {
     return { error: "このお店はいま決済を受け付けられません。" };
   }
+
+  // ⚠️ 1件あたりの上限。実績のない店で大口の不正注文が通ると、
+  //    チャージバック時にNAKAMAが全額をかぶる（取り分は20%なのに）。
+  //    実績がたまると自動で外れる（src/lib/shop-risk.ts）。
+  const limit = checkOrderAmountLimit(q.quote.chargeAmount, shop.maxOrderAmount);
+  if (!limit.ok) return { error: limit.reason };
 
   const code = generateOrderCode(new Date());
   const base = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";

@@ -8,6 +8,7 @@ import { getSessionUser } from "@/lib/auth";
 import { getOrCreateMemberForUser } from "@/lib/member";
 import { prisma } from "@/lib/db";
 import { notifyShopOrderShipped } from "@/lib/email";
+import { syncShopRisk } from "@/lib/shop";
 
 export type ShipOrderState = { ok?: string; error?: string };
 
@@ -33,6 +34,11 @@ export async function markShipped(_prev: ShipOrderState, fd: FormData): Promise<
     where: { id: order.id },
     data: { status: "shipped", shippedAt: new Date(), trackingCarrier: carrier, trackingNumber: tracking },
   });
+
+  // 発送が1件増えたので、信用を見直す（条件を満たせば据え置きと上限が外れる）
+  await syncShopRisk(order.shopId).catch((e) =>
+    console.error("[shop-risk] 再判定に失敗:", e)
+  );
 
   const buyers = await prisma.user.findMany({
     where: { memberId: order.buyerMemberId },

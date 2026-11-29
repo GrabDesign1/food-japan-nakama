@@ -1955,6 +1955,55 @@ tsc／eslint／`next build`／vitest 66件 すべて合格。
 - 店のヘッダー画像アップロード、`/market` の都道府県絞り込み、返金・キャンセルの画面
 - メール配信（`MailCampaign` ほか）は仕様のみ・スキーマ未実装
 
+## EC リスク管理 ── 入金の据え置きと1件あたりの上限（2026-11-29・**DB未適用**）
+
+ユーザー指示「2つたす」。Connect有効化の前提として、損失の上限を作る。
+
+### なぜ要るか（Stripe公式で確認）
+> For payments using indirect charges, **with or without `on_behalf_of`**, Stripe always debits
+> refunds, disputed amounts, and associated fees **from your platform balance**.
+> Your platform is ultimately liable for chargebacks ... for destination charges.
+
+⚠️⚠️ **チャージバック・返金はNAKAMAの残高から引かれる。`on_behalf_of` を付けても負担は移らない**
+（移るのは明細表記とブランディングだけ）。**取り分20%・持ち出し100%**。
+10万円の不正注文なら、2万円しか得ていないのに10万円を引かれる。
+出店者の残高から transfer reversal で回収できるが、空なら取り戻せず、
+180日でNAKAMAの準備金から自動補填される。
+
+### 入れた2つ
+| | 新規の出店者 | 信用がついた出店者 |
+|---|---|---|
+| 入金 | **14日据え置き**（商品が届いてから払う） | 4日（日本のStripeの最短） |
+| 1件あたり | **10万円まで** | 上限なし |
+
+**自動で外れる条件**＝発送完了5件 かつ はじめての販売から30日 かつ 返金・チャージバック0件。
+返金が1件でもあれば自動では外さない（事務局が中身を見る）。
+事務局は `/admin/shops` の「制限を外す（信用あり）」で手動解除できる（`trustedAt` / `trustedBy`）。
+
+### 置き場所（規約どおりに分けた）
+- `src/lib/shop-risk.ts`＝**純粋ロジックのみ**（`evaluateTrust` / `checkOrderAmountLimit` ＋定数）。
+  ⚠️ ここにDB処理を書くと **vitest が `@/` を解決できずテストファイルごと落ちる**。
+  一度やって落ちた。`billing-core.ts` / `billing.ts` と同じ分け方を守ること。
+- `src/lib/shop.ts`＝DB側（`getShopRisk` / `syncShopRisk`）。Stripeの入金予定にも反映する
+- テスト＝`src/lib/__tests__/shop-risk.test.ts`（10件。全76件通過）
+
+### つないだ場所
+- `createConnectAccount`：`delay_days` を `NEW_SHOP_PAYOUT_DELAY_DAYS` で作る
+- `startCheckout`：`checkOrderAmountLimit` で1件あたりの上限を検査して断る
+- `markShipped`：発送のたび `syncShopRisk` で再判定（条件を満たせば自動で外れる）
+- `/shop-admin`：**出店者に理由と外れる条件を出す**（黙って制限をかけない）
+- `/admin/shops`：④の欄に状態を出し、手動解除ボタン
+
+### ⚠️ 残り
+- **`npx prisma migrate deploy` が未実行**（auto mode の分類器に拒否された。ユーザー承認が要る）
+  - migration＝`20261129071252_shop_risk_limits`
+  - 中身＝`shops` に4カラム追加のみ（`payout_delay_days` / `max_order_amount` /
+    `trusted_at` / `trusted_by`）。**DROP・DELETE・TRUNCATE はゼロ件を確認済み**
+- **Stripe Connect の有効化が未了**＝ダッシュボードは「始める」の初期画面のまま。
+  有効化には**損失の負担範囲への同意**が要るため、ユーザー本人が実施すること。
+  （APIの `/v1/accounts` や `/v1/application_fees` は有効化前でもエラーを返さない。
+  　これを根拠に「Connect有効」と判断したのは誤りだった）
+
 ## 本番反映の記録
 
 ⚠️ **push したら1行足すこと**（2026-11-28 ユーザー指示）。コミットしただけの状態と区別するため。

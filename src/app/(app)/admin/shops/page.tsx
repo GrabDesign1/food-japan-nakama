@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { getSessionUser, isAdminRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { listShopsForReview } from "@/lib/shop";
+import { getShopRisk } from "@/lib/shop";
 import { aEyebrow, aH1, aNote } from "../_components/adminUi";
 import { AdminNav } from "../_components/AdminNav";
 import { ReviewCard } from "./_ReviewCard";
@@ -22,6 +23,11 @@ export default async function AdminShopsPage() {
     listShopsForReview(),
     prisma.feePlan.findMany({ where: { isActive: true }, orderBy: { code: "asc" } }),
   ]);
+  const risks = new Map(
+    await Promise.all(shops.map(async (s) => [s.id, await getShopRisk(s.id)] as const))
+  );
+  const fmtDate = (d: Date | null) =>
+    d ? new Intl.DateTimeFormat("ja-JP", { dateStyle: "medium", timeZone: "Asia/Tokyo" }).format(d) : null;
 
   const pending = shops.filter((s) => s.reviewStatus === "pending").length;
 
@@ -57,6 +63,11 @@ export default async function AdminShopsPage() {
                 stripeChargesEnabled: s.stripeChargesEnabled,
                 stripePayoutsEnabled: s.stripePayoutsEnabled,
                 feePlanId: s.feePlanId,
+                payoutDelayDays: s.payoutDelayDays,
+                maxOrderAmount: s.maxOrderAmount,
+                trustedAt: fmtDate(s.trustedAt),
+                trustedBy: s.trustedBy,
+                riskReason: risks.get(s.id)?.reason ?? "",
                 memberName: s.member.name,
                 memberPrefecture: s.member.prefecture,
                 memberContact: s.member.contactName,

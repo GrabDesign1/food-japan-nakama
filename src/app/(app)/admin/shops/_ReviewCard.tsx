@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { reviewShop, assignFeePlan, toggleShopOpen, type ReviewState } from "./actions";
+import { reviewShop, assignFeePlan, toggleShopOpen, setShopTrusted, type ReviewState } from "./actions";
 import { aBadge, aCard, aCardBody, aCardHead, aH2, aNote } from "../_components/adminUi";
 import { btn, input } from "@/lib/ui";
 
@@ -14,6 +14,8 @@ type ShopRow = {
   liquorLicenseNo: string | null;
   stripeAccountId: string | null; stripeChargesEnabled: boolean; stripePayoutsEnabled: boolean;
   feePlanId: string | null;
+  payoutDelayDays: number; maxOrderAmount: number | null;
+  trustedAt: string | null; trustedBy: string | null; riskReason: string;
   memberName: string; memberPrefecture: string | null; memberContact: string | null;
 };
 
@@ -31,6 +33,7 @@ export function ReviewCard({ shop, plans }: { shop: ShopRow; plans: Plan[] }) {
   const [rState, rAction, rPending] = useActionState<ReviewState, FormData>(reviewShop, {});
   const [pState, pAction, pPending] = useActionState<ReviewState, FormData>(assignFeePlan, {});
   const [tState, tAction, tPending] = useActionState<ReviewState, FormData>(toggleShopOpen, {});
+  const [kState, kAction, kPending] = useActionState<ReviewState, FormData>(setShopTrusted, {});
 
   const st = STATUS[shop.reviewStatus as keyof typeof STATUS] ?? STATUS.draft;
   const legalMissing = [
@@ -96,6 +99,30 @@ export function ReviewCard({ shop, plans }: { shop: ShopRow; plans: Plan[] }) {
               </>
             )}
           </p>
+        </div>
+
+        {/* ④ リスク（2026-11-29）。destination charge では事故の負担がNAKAMAに来る */}
+        <div className="mt-3">
+          <p className="text-[12px] font-bold text-[var(--ink)]">④ 制限（チャージバックはNAKAMA負担）</p>
+          <p className="mt-1 text-[12px] text-[var(--ink-2)]">
+            入金 <strong>{shop.payoutDelayDays}日</strong>据え置き ／ 1件あたり{" "}
+            <strong>{shop.maxOrderAmount === null ? "上限なし" : `${shop.maxOrderAmount.toLocaleString()}円まで`}</strong>
+            {shop.trustedAt ? (
+              <span className="ml-2 text-[var(--green-d)]">
+                事務局が確認済み（{shop.trustedAt}{shop.trustedBy ? `／${shop.trustedBy}` : ""}）
+              </span>
+            ) : null}
+          </p>
+          <p className="mt-0.5 text-[12px] text-[var(--muted)]">{shop.riskReason}</p>
+          <form action={kAction} className="mt-2">
+            <input type="hidden" name="shopId" value={shop.id} />
+            <input type="hidden" name="trust" value={shop.trustedAt ? "0" : "1"} />
+            <button disabled={kPending} className={btn("ghost", "sm")}>
+              {kPending ? "反映中…" : shop.trustedAt ? "通常の制限に戻す" : "制限を外す（信用あり）"}
+            </button>
+          </form>
+          {kState.error ? <p className="mt-1 text-[12px] text-[#b3261e]">{kState.error}</p> : null}
+          {kState.ok ? <p className="mt-1 text-[12px] text-[var(--green-d)]">{kState.ok}</p> : null}
         </div>
 
         {shop.reviewNote ? (
