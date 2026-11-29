@@ -81,3 +81,80 @@ describe("checkOrderAmountLimit", () => {
     expect(NEW_SHOP_MAX_ORDER_AMOUNT).toBe(300_000);
   });
 });
+
+// ── 氏名の分割（Stripeへの事前入力。2026-11-29）──
+import { splitJapaneseName } from "../shop-onboarding";
+
+describe("splitJapaneseName", () => {
+  it("半角スペースで分ける", () => {
+    expect(splitJapaneseName("梅原 卓也")).toEqual({ last: "梅原", first: "卓也" });
+  });
+  it("全角スペースでも分ける", () => {
+    expect(splitJapaneseName("梅原　卓也")).toEqual({ last: "梅原", first: "卓也" });
+  });
+  it("区切りが無ければ全部を姓にする（勝手に切らない）", () => {
+    expect(splitJapaneseName("梅原卓也")).toEqual({ last: "梅原卓也", first: "" });
+  });
+  it("前後と連続のスペースを吸収する", () => {
+    expect(splitJapaneseName("  梅原   卓也  ")).toEqual({ last: "梅原", first: "卓也" });
+  });
+  it("ミドルネームがあれば2つ目以降はすべて名にする", () => {
+    expect(splitJapaneseName("John Michael Smith")).toEqual({ last: "John", first: "Michael Smith" });
+  });
+  it("空なら空を返す", () => {
+    expect(splitJapaneseName("   ")).toEqual({ last: "", first: "" });
+  });
+});
+
+// ── 電話番号のE.164化（Stripeへの事前入力。2026-11-29）──
+import { toE164JP } from "../shop-onboarding";
+
+describe("toE164JP", () => {
+  it("固定電話（10桁）を直す", () => {
+    expect(toE164JP("0577-00-0000")).toBe("+81577000000");
+    expect(toE164JP("03-6825-3901")).toBe("+81368253901");
+    expect(toE164JP("0368253901")).toBe("+81368253901");
+  });
+  it("携帯（11桁）を直す", () => {
+    expect(toE164JP("090-1234-5678")).toBe("+819012345678");
+  });
+  it("全角・空白・括弧を吸収する", () => {
+    expect(toE164JP("０３－６８２５－３９０１")).toBe("+81368253901");
+    expect(toE164JP("03 (6825) 3901")).toBe("+81368253901");
+  });
+  it("すでに +81 ならそのまま通す", () => {
+    expect(toE164JP("+81368253901")).toBe("+81368253901");
+  });
+  it("桁が合わなければ null（送らない）", () => {
+    expect(toE164JP("123")).toBeNull();
+    expect(toE164JP("0577-00-00000000")).toBeNull();
+    expect(toE164JP("3685253901")).toBeNull();   // 先頭0なし
+    expect(toE164JP("+815770000000")).toBeNull(); // 桁あふれ（実際に落ちた値）
+  });
+  it("日本以外は扱わない", () => {
+    expect(toE164JP("+1-415-555-0100")).toBeNull();
+  });
+  it("空なら null", () => {
+    expect(toE164JP(null)).toBeNull();
+    expect(toE164JP("")).toBeNull();
+    expect(toE164JP("   ")).toBeNull();
+  });
+});
+
+// ── ひらがな→カタカナ（Stripeの *_name_kana はカタカナ必須。2026-11-29）──
+import { toKatakana } from "../shop-onboarding";
+
+describe("toKatakana", () => {
+  it("ひらがなをカタカナにする", () => {
+    expect(toKatakana("うめはら たくや")).toBe("ウメハラ タクヤ");
+  });
+  it("すでにカタカナならそのまま", () => {
+    expect(toKatakana("ウメハラ")).toBe("ウメハラ");
+  });
+  it("漢字・英数字は触らない", () => {
+    expect(toKatakana("梅原 Taro 123")).toBe("梅原 Taro 123");
+  });
+  it("小書き文字も変換する", () => {
+    expect(toKatakana("きゃっ")).toBe("キャッ");
+  });
+});

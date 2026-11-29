@@ -159,7 +159,30 @@ export async function startStripeOnboarding(): Promise<ActionState> {
       });
       const email = shop.legalEmail || emails[0]?.email;
       if (!email) return { error: "連絡先メールアドレスが分かりませんでした。" };
-      accountId = await createConnectAccount({ shopId: shop.id, email, shopName: shop.name });
+
+      // ⚠️ すでに持っている情報は全部Stripeへ渡す。出店者に同じことを二度書かせない。
+      //    ToSの同意と本人確認書類だけはStripeの画面でしか受けられない（2026-11-29 実測）。
+      //    法人番号は日本では Stripe の tax_id にあたるので、そのまま渡る。
+      const base = process.env.NEXT_PUBLIC_SITE_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? "";
+      accountId = await createConnectAccount({
+        shopId: shop.id,
+        email,
+        shopName: shop.name,
+        prefill: {
+          corporateNumber: shop.corporateNumber,
+          legalName: shop.legalName,
+          legalManager: shop.legalManager,
+          legalManagerKana: m.contactKana,
+          legalPhone: shop.legalPhone,
+          legalEmail: shop.legalEmail ?? email,
+          postalCode: shop.legalPostalCode ?? m.postalCode,
+          prefecture: m.prefecture,
+          city: m.city,
+          line1: m.address,
+          url: base ? `${base}/shop/${shop.slug}` : null,
+          productDescription: shop.description ?? "食品の通信販売",
+        },
+      });
     }
     const url = await createOnboardingLink({
       stripeAccountId: accountId,

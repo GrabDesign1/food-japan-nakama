@@ -10,9 +10,11 @@
 // ⚠️ Stripeの決済手数料（約3.6%）はプラットフォーム負担が既定。
 //    20%のうち実入りは約16.4%。GMVが伸びたら個別料率を交渉すること。
 
+import Stripe from "stripe";
 import { stripeEc as stripe } from "@/lib/stripe-ec";
 import { prisma } from "@/lib/db";
 import { NEW_SHOP_PAYOUT_DELAY_DAYS } from "@/lib/shop-risk";
+import { splitJapaneseName, toE164JP, toKatakana } from "@/lib/shop-onboarding";
 
 export class StripeNotConfiguredError extends Error {
   constructor() {
@@ -20,23 +22,103 @@ export class StripeNotConfiguredError extends Error {
   }
 }
 
-/** 出店者のConnectアカウントを作る（まだ本人確認は済んでいない）。 */
+/** Stripeへ事前に渡せる出店者の情報。分かるものだけ入れる。 */
+export type ConnectPrefill = {
+  /** 13桁。あれば法人として作り、Stripeの tax_id に入る */
+  corporateNumber?: string | null;
+  legalName?: string | null;
+  /** 運営統括責任者（個人事業主のときの氏名にも使う） */
+  legalManager?: string | null;
+  /** 担当者名のかな。⚠️ Stripeはカタカナを要求するので、ひらがなは変換して渡すこと */
+  legalManagerKana?: string | null;
+  legalPhone?: string | null;
+  legalEmail?: string | null;
+  postalCode?: string | null;
+  prefecture?: string | null;
+  city?: string | null;
+  line1?: string | null;
+  url?: string | null;
+  productDescription?: string | null;
+};
+
+/**
+ * ⚠️ **ToS（利用規約への同意）だけは API で代行できない。**
+ *   `tos_acceptance` を渡すと Stripe が
+ *   「cannot accept the Terms of Service on behalf of accounts where
+ *     controller[requirement_collection]=stripe」で弾く（Express/Standard共通）。
+ *   → **それ以外は作成時に事前入力できる**ので、出店者の入力を極力減らす。
+ *   2026-11-29 のテスト決済で、事前入力すると残りが
+ *   「本人確認書類」と「ToS同意」の2つだけになることを確認した。
+ */
+function buildPrefill(p: ConnectPrefill, shopName: string): Stripe.AccountCreateParams {
+  const out: Stripe.AccountCreateParams = {};
+
+  // ⚠️ 電話は E.164 に直せたものだけ渡す。直せない表記を送ると
+  //    「is an invalid phone number」でアカウント作成ごと落ちる（2026-11-29 実測）。
+  const phone = toE164JP(p.legalPhone);
+
+  out.business_profile = {
+    name: shopName,
+    // 5499 = Miscellaneous Food Stores
+    mcc: "5499",
+    ...(p.url ? { url: p.url } : {}),
+    ...(p.productDescription ? { product_description: p.productDescription } : {}),
+    ...(phone ? { support_phone: phone } : {}),
+  };
+
+  const address = {
+    ...(p.postalCode ? { postal_code: p.postalCode.replace(/\D/g, "") } : {}),
+    ...(p.prefecture ? { state: p.prefecture } : {}),
+    ...(p.city ? { city: p.city } : {}),
+    ...(p.line1 ? { line1: p.line1 } : {}),
+  };
+  const hasAddress = Object.keys(address).length > 0;
+
+  // ⚠️⚠️ **法人（business_type: "company"）を宣言してはいけない。**
+  //   2026-11-29 に実測したところ、宣言した瞬間に Stripe が
+  //   取締役（directors.*）・代表者（representative.*）・カナ住所まで要求しはじめ、
+  //   出店者に残る項目が **25件 → 37件に増えた**。こちらが埋められない項目ばかりで逆効果。
+  //   法人番号を持っていても business_type は伏せ、出店者にStripeの画面で選ばせる。
+  //   （法人番号は NAKAMA 側の審査とインボイス突合で使う。Stripeには渡さない）
+  //
+  //   個人事業主は逆に効く：25件 → 11件（14件を肩代わり）。
+  if (!p.corporateNumber && p.legalManager?.trim()) {
+    const { last, first } = splitJapaneseName(p.legalManager);
+    out.business_type = "individual";
+    const kana = p.legalManagerKana ? splitJapaneseName(toKatakana(p.legalManagerKana)) : null;
+    out.individual = {
+      ...(last ? { last_name_kanji: last } : {}),
+      ...(first ? { first_name_kanji: first } : {}),
+      ...(kana?.last ? { last_name_kana: kana.last } : {}),
+      ...(kana?.first ? { first_name_kana: kana.first } : {}),
+      ...(p.legalEmail ? { email: p.legalEmail } : {}),
+      ...(phone ? { phone } : {}),
+      ...(hasAddress ? { address_kanji: address } : {}),
+    };
+  }
+
+  return out;
+}
+
+/**
+ * 出店者のConnectアカウントを作る（まだ本人確認は済んでいない）。
+ *
+ * ⚠️ **事前入力に失敗しても出店を止めない。** Stripeが値を受け付けなかったときは
+ *    何も入れずに作り直す。入力を減らすのは便利機能であって、出店の前提ではない。
+ */
 export async function createConnectAccount(params: {
   shopId: string;
   email: string;
   shopName: string;
+  prefill?: ConnectPrefill;
 }): Promise<string> {
   if (!stripe) throw new StripeNotConfiguredError();
 
-  const account = await stripe.accounts.create({
+  const base: Stripe.AccountCreateParams = {
     type: "express",
     country: "JP",
     email: params.email,
-    business_profile: {
-      name: params.shopName,
-      // ⚠️ 5499 = Miscellaneous Food Stores。食品の小売。
-      mcc: "5499",
-    },
+    business_profile: { name: params.shopName, mcc: "5499" },
     capabilities: {
       card_payments: { requested: true },
       transfers: { requested: true },
@@ -55,7 +137,20 @@ export async function createConnectAccount(params: {
       },
     },
     metadata: { nakama_shop_id: params.shopId },
-  });
+  };
+
+  let account: Stripe.Account;
+  try {
+    account = await stripe.accounts.create(
+      params.prefill ? { ...base, ...buildPrefill(params.prefill, params.shopName) } : base
+    );
+  } catch (e) {
+    console.error(
+      "[stripe-connect] 事前入力つきの作成に失敗したので、入力なしで作り直します:",
+      e instanceof Error ? e.message : e
+    );
+    account = await stripe.accounts.create(base);
+  }
 
   await prisma.shop.update({
     where: { id: params.shopId },

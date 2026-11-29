@@ -44,3 +44,59 @@ export function annualRevenueLabel(key: string | null | undefined): string {
 export function businessStatusLabel(key: string | null | undefined): string {
   return BUSINESS_STATUSES.find((b) => b.key === key)?.label ?? "未回答";
 }
+
+/**
+ * 「姓 名」を分ける。2026-11-29。
+ * ⚠️ Stripeへ氏名を事前入力するときに使う。全角スペース・区切り無し・連続スペースを吸収する。
+ *    区切りが無ければ**全部を姓**にする（Stripeは姓だけでも受ける。勝手に切らない）。
+ */
+export function splitJapaneseName(full: string): { last: string; first: string } {
+  const t = full.replace(/　/g, " ").trim().replace(/\s+/g, " ");
+  if (!t) return { last: "", first: "" };
+  const i = t.indexOf(" ");
+  return i < 0 ? { last: t, first: "" } : { last: t.slice(0, i), first: t.slice(i + 1) };
+}
+
+/**
+ * 日本の電話番号を E.164（+81…）に直す。2026-11-29。
+ * ⚠️ Stripeへ事前入力するときに必須。`0577-00-0000` のような表記をそのまま渡すと
+ *    「is an invalid phone number」で**アカウント作成ごと落ちる**（実測）。
+ *    直せないものは null を返し、呼び出し側で**その項目だけ落とす**こと。
+ * ⚠️ 判定を緩くしない。怪しい番号を送るくらいなら送らないほうがいい。
+ */
+export function toE164JP(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  // 全角→半角、記号を除去
+  const d = raw
+    .replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+    .replace(/[^\d+]/g, "");
+
+  // 市外局番の先頭0を取ったあとの桁数で妥当性を見る。
+  // ⚠️ 固定電話は9桁、携帯(70/80/90)とIP電話(50)は10桁。
+  //    「+81 ＋ 10桁」を無条件に通すと、固定電話の桁あふれ（例 +815770000000）を
+  //    そのままStripeへ送ってアカウント作成ごと落ちる（2026-11-29 実測）。
+  const okNational = (n: string): boolean => {
+    if (/^\d{9}$/.test(n)) return true;                       // 固定電話
+    if (/^(70|80|90|50)\d{8}$/.test(n)) return true;          // 携帯・IP電話
+    return false;
+  };
+
+  if (d.startsWith("+81")) {
+    const n = d.slice(3);
+    return okNational(n) ? `+81${n}` : null;
+  }
+  if (d.startsWith("+")) return null; // 日本以外は扱わない
+
+  if (!/^0\d+$/.test(d)) return null;
+  const n = d.slice(1);
+  return okNational(n) ? `+81${n}` : null;
+}
+
+/**
+ * ひらがなをカタカナに直す。2026-11-29。
+ * ⚠️ `Member.contactKana` は**ひらがなで入っている**（プロフィールの「担当者名（ひらがな）」）。
+ *    Stripeの `*_name_kana` はカタカナを要求するので、そのまま渡すと弾かれる。
+ */
+export function toKatakana(raw: string): string {
+  return raw.replace(/[\u3041-\u3096]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60));
+}
