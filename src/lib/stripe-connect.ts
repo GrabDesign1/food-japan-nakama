@@ -14,7 +14,7 @@ import Stripe from "stripe";
 import { stripeEc as stripe } from "@/lib/stripe-ec";
 import { prisma } from "@/lib/db";
 import { NEW_SHOP_PAYOUT_DELAY_DAYS } from "@/lib/shop-risk";
-import { splitJapaneseName, toE164JP, toKatakana } from "@/lib/shop-onboarding";
+import { splitJapaneseName, toE164JP, toKatakana, toStatementPrefix } from "@/lib/shop-onboarding";
 
 export class StripeNotConfiguredError extends Error {
   constructor() {
@@ -110,6 +110,8 @@ export async function createConnectAccount(params: {
   shopId: string;
   email: string;
   shopName: string;
+  /** お店のURL。カード明細の英字表記に使う */
+  slug: string;
   prefill?: ConnectPrefill;
 }): Promise<string> {
   if (!stripe) throw new StripeNotConfiguredError();
@@ -124,6 +126,14 @@ export async function createConnectAccount(params: {
       transfers: { requested: true },
     },
     settings: {
+      // ⚠️⚠️ **これを入れないと、買い手のカード明細が `Stripe` になる**（2026-11-29 実測）。
+      //    「飛騨牛を買ったのに明細がStripe」は身に覚えがないと言われ、チャージバックになる。
+      //    destination charge ＋ on_behalf_of では**接続アカウント側の表記**が使われるので、
+      //    ここで店ごとに入れる。NAKAMAが全額かぶる損失を減らすための設定でもある。
+      card_payments: {
+        statement_descriptor_prefix: toStatementPrefix(params.slug),
+        ...(params.shopName ? { statement_descriptor_prefix_kanji: params.shopName.slice(0, 10) } : {}),
+      },
       payouts: {
         // ⚠️ 新しい出店者は入金を14日据え置く（商品が届いてから払う）。
         //    destination charge ではチャージバックがNAKAMAの残高から引かれるため、
@@ -214,4 +224,37 @@ export async function syncConnectStatus(shopId: string): Promise<{
     payoutsEnabled,
     requirementsDue: acct.requirements?.currently_due ?? [],
   };
+}
+
+
+/**
+ * お店の名前・URLが変わったとき、カード明細の表記を追従させる。
+ *
+ * ⚠️ 明細表記が実態とずれると、買い手が「身に覚えがない」と言ってチャージバックになる。
+ *    destination charge ではそれを**NAKAMAが全額かぶる**ので、ずれたままにしない。
+ * ⚠️ 失敗しても保存は止めない。表記の更新は本筋ではない。
+ */
+export async function syncStatementDescriptor(shopId: string): Promise<void> {
+  if (!stripe) return;
+  const shop = await prisma.shop.findUnique({
+    where: { id: shopId },
+    select: { stripeAccountId: true, slug: true, name: true },
+  });
+  if (!shop?.stripeAccountId) return;
+
+  try {
+    await stripe.accounts.update(shop.stripeAccountId, {
+      settings: {
+        card_payments: {
+          statement_descriptor_prefix: toStatementPrefix(shop.slug),
+          ...(shop.name ? { statement_descriptor_prefix_kanji: shop.name.slice(0, 10) } : {}),
+        },
+      },
+    });
+  } catch (e) {
+    console.error(
+      `[stripe-connect] 明細表記を更新できませんでした (${shopId}):`,
+      e instanceof Error ? e.message : e
+    );
+  }
 }

@@ -158,3 +158,27 @@ describe("toKatakana", () => {
     expect(toKatakana("きゃっ")).toBe("キャッ");
   });
 });
+
+// ── カード明細の接頭辞（2026-11-29）──
+import { toStatementPrefix } from "../shop-onboarding";
+
+describe("toStatementPrefix", () => {
+  it("slugから英数字だけ取り出して大文字にする", () => {
+    expect(toStatementPrefix("hida-beef-farm")).toBe("HIDABEEFFA"); // 10文字で切る
+    expect(toStatementPrefix("hidagyu")).toBe("HIDAGYU");
+  });
+  it("10文字で切る（Stripeの上限）", () => {
+    expect(toStatementPrefix("abcdefghijklmnop").length).toBe(10);
+  });
+  it("短すぎる・英字が無いときは既定値にする", () => {
+    expect(toStatementPrefix("a")).toBe("NAKAMA");
+    expect(toStatementPrefix("12345")).toBe("NAKAMA");
+    expect(toStatementPrefix("")).toBe("NAKAMA");
+  });
+  it("記号は落とす（Stripeが受け付けない）", () => {
+    expect(toStatementPrefix("hida_gyu.farm")).toBe("HIDAGYUFAR");
+  });
+  it("2文字以上あればそのまま使う", () => {
+    expect(toStatementPrefix("ab")).toBe("AB");
+  });
+});

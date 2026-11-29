@@ -19,6 +19,7 @@ import {
   createOnboardingLink,
   createLoginLink,
   syncConnectStatus,
+  syncStatementDescriptor,
 } from "@/lib/stripe-connect";
 
 export type ActionState = { ok?: string; error?: string; redirectTo?: string };
@@ -110,6 +111,9 @@ export async function saveShop(_prev: ActionState, fd: FormData): Promise<Action
     });
   }
 
+  // ⚠️ 店名・URLを変えたら、カード明細の表記も合わせる（ずれるとチャージバックの元）
+  await syncStatementDescriptor(shop.id);
+
   revalidatePath("/shop-admin");
   return { ok: "保存しました。" };
 }
@@ -168,6 +172,7 @@ export async function startStripeOnboarding(): Promise<ActionState> {
         shopId: shop.id,
         email,
         shopName: shop.name,
+        slug: shop.slug,
         prefill: {
           corporateNumber: shop.corporateNumber,
           legalName: shop.legalName,

@@ -2314,6 +2314,46 @@ Stripeが値を受け付けなかったら、**何も入れずに作り直す**�
 
 検証: tsc / eslint / next build / vitest **128件**（新規17件）。
 
+## 残り2つを直した：明細表記とWebhook署名（2026-11-29）
+
+ユーザー指示「全部修正して」。テスト決済で挙がった残件を潰した。
+
+### ② カード明細が `Stripe` になる問題 → 直した
+⚠️⚠️ **接続アカウントに明細表記を入れないと、買い手のカード明細が `Stripe` になる**（実測）。
+「飛騨牛を買ったのに明細がStripe」は身に覚えがないと言われ、**チャージバック＝NAKAMAの全額負担**。
+
+- `createConnectAccount` の `settings.card_payments` に
+  `statement_descriptor_prefix`（slugから英字10文字）と
+  `statement_descriptor_prefix_kanji`（店名10文字）を入れる
+- **Stripeが受け付けることを作成テストで確認済み**（英字のみ／英字＋カナ＋漢字の両方OK）
+- `toStatementPrefix()`（純粋ロジック・テスト5件）。⚠️ Stripeの制約＝2〜10文字・英数字のみ・
+  英字を1文字以上含む。短すぎる／英字が無いslugは `NAKAMA` にフォールバック
+- **店名・URLを変えたら追従させる**＝`syncStatementDescriptor()` を `saveShop` から呼ぶ。
+  表記が実態とずれたままだとチャージバックの元になる
+- ⚠️ カナ表記（`_kana`）は半角カタカナが要る。店名から安全に作れないので未設定。
+  出店者がExpressダッシュボードで設定できる。**要フォロー**
+
+### ③ Webhookの署名検証 → 実機で確認した
+Stripe CLI を入れずに、SDKの `generateTestHeaderString()` で本物の署名を作って
+`/api/stripe/ec-webhook` に直接POSTした。
+
+| 送ったもの | 結果 |
+|---|---|
+| 署名なし | 400 missing signature ✅ |
+| でたらめな署名 | 400 invalid signature ✅ |
+| 別の鍵で署名 | 400 invalid signature ✅ |
+| **1時間前の署名** | 400 invalid signature ✅（リプレイを弾く） |
+| 正しい署名 | 200 ok ✅ |
+| **同じイベントを再送** | 200 duplicate ✅（冪等） |
+
+`stripe_events` への記録と `processedAt` も確認。テストイベントは削除済み。
+
+⚠️ この方法なら Stripe CLI なしで署名経路を検証できる。次に触るときも同じ手が使える。
+
+### 片づけ
+`.env.local` は復元済み（`STRIPE_SECRET_KEY=` は**元から空**。ローカルにStripe鍵は無い）。
+一時ファイル・バックアップなし。検証: tsc / eslint / next build / vitest **133件**。
+
 ## 本番反映の記録
 
 ⚠️ **push したら1行足すこと**（2026-11-28 ユーザー指示）。コミットしただけの状態と区別するため。

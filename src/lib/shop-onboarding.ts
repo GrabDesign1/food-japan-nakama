@@ -100,3 +100,22 @@ export function toE164JP(raw: string | null | undefined): string | null {
 export function toKatakana(raw: string): string {
   return raw.replace(/[\u3041-\u3096]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60));
 }
+
+/**
+ * カード明細に出す英字の接頭辞を、お店のURL（slug）から作る。2026-11-29。
+ *
+ * ⚠️ これを設定しないと、買い手のカード明細が `Stripe` になる（2026-11-29 実測）。
+ *    「飛騨牛を買ったのに明細がStripe」では、身に覚えがないと言われて
+ *    チャージバックになる。**NAKAMAが全額かぶる**ので、ここは落とせない。
+ * ⚠️ Stripeの制約：2〜10文字、英数字とスペースのみ。`*` や記号は不可。
+ *    英字を1文字以上含む必要がある。
+ */
+export function toStatementPrefix(slug: string, fallback = "NAKAMA"): string {
+  const s = slug
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "")
+    .slice(0, 10);
+  // 英字が1文字も無い／短すぎるときは既定値にする
+  if (s.length < 2 || !/[A-Z]/.test(s)) return fallback;
+  return s;
+}
