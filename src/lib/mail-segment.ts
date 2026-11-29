@@ -55,6 +55,11 @@ export async function resolveSegment(
       id: true,
       name: true,
       contactName: true,
+      // ⚠️⚠️ **事前登録のアドレスも宛先にする。** 2026-11-30 実測で、
+      //    承認済み216名のうち**ログインユーザーが居るのは11名だけ**、
+      //    残り205名は `preregEmail` しか持っていなかった。
+      //    ここを見ないと、作った配信の仕組みが11名にしか届かない。
+      preregEmail: true,
       users: {
         where: { status: "ACTIVE" },
         select: { email: true, marketingOptInAt: true },
@@ -65,15 +70,30 @@ export async function resolveSegment(
   });
 
   const out: SegmentTarget[] = [];
+  const seen = new Set<string>(); // ⚠️ 同じアドレスへ2通送らない
+
   for (const m of members) {
-    const users = kind === "ad" ? m.users.filter((u) => u.marketingOptInAt) : m.users;
-    for (const u of users) {
+    const push = (email: string) => {
+      const e = email.trim().toLowerCase();
+      if (!e || seen.has(e)) return;
+      seen.add(e);
       out.push({
         memberId: m.id,
         memberName: m.name || "（名称未設定）",
-        email: u.email,
+        email,
         personName: m.contactName || "",
       });
+    };
+
+    const users = kind === "ad" ? m.users.filter((u) => u.marketingOptInAt) : m.users;
+    for (const u of users) push(u.email);
+
+    // ⚠️⚠️ **事前登録のアドレスへ送れるのは「利用案内」だけ。**
+    //    この方たちは案内メールへの同意を取っていない（ログインすらしていない）。
+    //    広告（勧誘を含むもの）を送ると特定電子メール法に反する。
+    // ⚠️ ログインユーザーが居る会員では使わない（同じ人に2通行く）。
+    if (kind === "notice" && m.users.length === 0 && m.preregEmail) {
+      push(m.preregEmail);
     }
   }
   return out;
