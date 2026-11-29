@@ -17,10 +17,10 @@ datasource db {
 
 // 担当者の立場（会員種別とは別軸。users に持つ）
 enum UserStance {
-  BUYER    // バイヤー
-  CHEF     // シェフ・料理人
+  BUYER // バイヤー
+  CHEF // シェフ・料理人
   PRODUCER // 生産者
-  GENERAL  // 一般
+  GENERAL // 一般
 }
 
 // 権限ロール（HANDOVER 第7章）
@@ -41,19 +41,19 @@ enum UserStatus {
 
 // 会員（法人）の審査状態（HANDOVER 4-1）
 enum MemberStatus {
-  DRAFT             // 下書き
-  PENDING           // 審査中
-  APPROVED          // 承認
-  AWAITING_PAYMENT  // 課金してもらう（承認・要課金）
-  SUSPENDED         // 停止
-  REJECTED          // 非承認（情報記載を促す）
+  DRAFT // 下書き
+  PENDING // 審査中
+  APPROVED // 承認
+  AWAITING_PAYMENT // 課金してもらう（承認・要課金）
+  SUSPENDED // 停止
+  REJECTED // 非承認（情報記載を促す）
 }
 
 // 課金状態（当面は自社DBで管理。タスク9でStripe連携して自動更新）
 enum PaymentStatus {
-  FREE    // 無料
-  UNPAID  // 未決済
-  PAID    // 課金中
+  FREE // 無料
+  UNPAID // 未決済
+  PAID // 課金中
 }
 
 // 持ち寄り台帳の向き
@@ -120,53 +120,53 @@ model User {
 
 /// 会員法人・団体（HANDOVER 4-1）
 model Member {
-  id          String       @id @default(cuid())
-  tenantId    String       @map("tenant_id")
-  name        String       // 事業者名
-  avatarUrl   String?      @map("avatar_url") // アイコン（プロフィール画像）
-  companyLogoUrl String?   @map("company_logo_url") // 会社ロゴ
-  brandLogoUrl   String?   @map("brand_logo_url")   // ブランドロゴ
-  contactName String?      @map("contact_name") // 担当者名（姓名）
-  contactKana String?      @map("contact_kana") // 担当者名（ひらがな）
+  id             String  @id @default(cuid())
+  tenantId       String  @map("tenant_id")
+  name           String // 事業者名
+  avatarUrl      String? @map("avatar_url") // アイコン（プロフィール画像）
+  companyLogoUrl String? @map("company_logo_url") // 会社ロゴ
+  brandLogoUrl   String? @map("brand_logo_url") // ブランドロゴ
+  contactName    String? @map("contact_name") // 担当者名（姓名）
+  contactKana    String? @map("contact_kana") // 担当者名（ひらがな）
 
   /// 担当者ご本人の携帯番号（2026-11-28 ユーザー指示「携帯番号は登録するようにして」「登録必須」）。
   /// ⚠️⚠️ **名簿にも事業者ページにも出さない。** 本人の同意なく掲載しない（2026-11-26 ユーザー指示）。
   ///    使うのは、事務局からの緊急のご連絡と、将来のSMS通知だけ。
   /// ⚠️ `crmPhone`（事務局が入力した会社の代表番号）とは**別物**。混同しないこと。
   /// ⚠️ DBは null 許可のまま（既存211名が未入力のため）。**必須なのは入力フォーム側**。
-  contactMobile String?    @map("contact_mobile")
+  contactMobile String? @map("contact_mobile")
 
   /// 担当者ご本人の紹介（2026-11-23 追加。ユーザー指示「担当者の紹介ができてないよ」
   /// 「リンクドインや、エイトや、Facebookのプロフィール、タイムラインのように」）。
   /// ⚠️ 会員＝会社だが、会うのは人。相手に見えるのは**まず人**にする。
   /// ⚠️ ここは本人が自分で書く欄。事務局のCRM欄（crmDepartment など）とは別物で、
   ///    crm* は会員には一切見せない。混ぜないこと。
-  contactRole     String? @map("contact_role")      // 肩書（例：代表取締役／営業部長）
-  contactBio      String? @map("contact_bio")       // ひとこと（自己紹介）
+  contactRole     String? @map("contact_role") // 肩書（例：代表取締役／営業部長）
+  contactBio      String? @map("contact_bio") // ひとこと（自己紹介）
   contactPhotoUrl String? @map("contact_photo_url") // 顔写真
-  categoryL1  String       @map("category_l1") // 大分類（HANDOVER 第5章）
-  categoryL2  String?      @map("category_l2") // 細分類
-  prefecture  String?
-  area        String?      // 地域7区分（検索用。将来 prefecture から自動導出）
-  city        String?      // 市区町村
-  postalCode  String?      @map("postal_code") // 郵便番号
-  address     String?      // 本店所在地（番地・建物）
-  website     String?
-  founded     String?
-  size        String?
-  description String?
+  categoryL1      String  @map("category_l1") // 大分類（HANDOVER 第5章）
+  categoryL2      String? @map("category_l2") // 細分類
+  prefecture      String?
+  area            String? // 地域7区分（検索用。将来 prefecture から自動導出）
+  city            String? // 市区町村
+  postalCode      String? @map("postal_code") // 郵便番号
+  address         String? // 本店所在地（番地・建物）
+  website         String?
+  founded         String?
+  size            String?
+  description     String?
 
   imageUrls String[] @map("image_urls") // サムネイル画像URL（最大4枚。Supabase Storage）
 
   hasLicense  Boolean @default(false) @map("has_license") // 許認可あり/なし
-  licenseName String? @map("license_name")                // 許認可名
+  licenseName String? @map("license_name") // 許認可名
 
   /// 適格請求書発行事業者の登録番号（T+13桁）。請求書の作成に使う。未登録（免税事業者）は空のまま
   invoiceRegNo String? @map("invoice_reg_no")
   /// 請求書に印字する振込先（銀行名・支店・種別・番号・名義を1行で）。NAKAMAは代金を預からない
   bankAccount  String? @map("bank_account")
 
-  productItems  String? @map("product_items")  // 生産品目名（例：リーフレタス、ネギ、ブロッコリー）
+  productItems  String? @map("product_items") // 生産品目名（例：リーフレタス、ネギ、ブロッコリー）
   productVolume String? @map("product_volume") // 生産量（例：露地2ha／各品目50ケース/週）
 
   // 事業の中身（自由記述。2-1 の項目出し分けは後日）
@@ -207,11 +207,11 @@ model Member {
   /// 【Onegaizar から来た人】2026-11-25 ユーザー指示「保守　１をすすめて」。
   /// ⚠️ 同じ人を同じ行につなぐための印（例：onegaizar:person:xxx / onegaizar:attendee:xxx）。
   ///    2回取り込んでも増えないのは、これがあるから。
-  sourceKey String? @unique @map("source_key")
+  sourceKey    String?  @unique @map("source_key")
   /// どの開催に関わったか（例：FOOD JAPAN SUMMIT 2026 in MIYAZAKI）
   summitEvents String[] @default([]) @map("summit_events")
   /// "speaker"（ご登壇）か "attendee"（ご参加）か
-  summitRole String? @map("summit_role")
+  summitRole   String?  @map("summit_role")
 
   inviteToken      String?   @unique @map("invite_token")
   inviteSentAt     DateTime? @map("invite_sent_at")
@@ -235,44 +235,48 @@ model Member {
   withdrawalReason      String?   @map("withdrawal_reason")
 
   // 事務局CRM（Phase 11）＝事務局だけが見る営業・伴走の管理項目。会員側の画面には一切出さない
-  crmStage         String?   @map("crm_stage")           // 状況（CRM_STAGES）
-  crmOwnerUserId   String?   @map("crm_owner_user_id")   // 担当する事務局ユーザー（User.id。リレーションは張らず参照のみ）
-  crmNextAction    String?   @map("crm_next_action")     // 次にやること
+  crmStage         String?   @map("crm_stage") // 状況（CRM_STAGES）
+  crmOwnerUserId   String?   @map("crm_owner_user_id") // 担当する事務局ユーザー（User.id。リレーションは張らず参照のみ）
+  crmNextAction    String?   @map("crm_next_action") // 次にやること
   crmNextActionDue DateTime? @map("crm_next_action_due") // その期限
   crmTags          String[]  @default([]) @map("crm_tags")
   /// 名刺・ヒアリングで分かった連絡先。会員が自分で入力するプロフィールとは別に、事務局が控えておく欄
-  crmPhone         String?   @map("crm_phone")           // 電話
-  crmDepartment    String?   @map("crm_department")      // 部署・役職
-  crmMemo          String?   @map("crm_memo")            // 備考（一覧に出す短いメモ）
+  crmPhone         String?   @map("crm_phone") // 電話
+  crmDepartment    String?   @map("crm_department") // 部署・役職
+  crmMemo          String?   @map("crm_memo") // 備考（一覧に出す短いメモ）
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  tenant    Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  users     User[]
-  offerings Offering[]
-  favorites Favorite[]
-  crmNotes  MemberNote[]
-  card           MemberCard?
-  cardExchangesA CardExchange[] @relation("CardExchangeA")
-  cardExchangesB CardExchange[] @relation("CardExchangeB")
-  links          MemberLink[]
-  connectionsOut MemberConnection[] @relation("ConnectionRequester")
-  connectionsIn  MemberConnection[] @relation("ConnectionAddressee")
-  following      MemberFollow[]     @relation("FollowFollower")
-  followers      MemberFollow[]     @relation("FollowFollowee")
+  tenant               Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  users                User[]
+  offerings            Offering[]
+  favorites            Favorite[]
+  crmNotes             MemberNote[]
+  card                 MemberCard?
+  cardExchangesA       CardExchange[]        @relation("CardExchangeA")
+  cardExchangesB       CardExchange[]        @relation("CardExchangeB")
+  links                MemberLink[]
+  connectionsOut       MemberConnection[]    @relation("ConnectionRequester")
+  connectionsIn        MemberConnection[]    @relation("ConnectionAddressee")
+  following            MemberFollow[]        @relation("FollowFollower")
+  followers            MemberFollow[]        @relation("FollowFollowee")
   /// 自分が付けた絵文字リアクション（2026-11-27）
-  messageReactions MessageReaction[]
+  messageReactions     MessageReaction[]
   /// グループ（3社以上の商談）への参加・招待（2026-11-27）
   threadParticipations ThreadParticipant[]
   /// チャンネル（2026-11-27）
-  channelMemberships ChannelMember[]
-  channelPosts       ChannelPost[]
+  channelMemberships   ChannelMember[]
+  channelPosts         ChannelPost[]
   channelPostReactions ChannelPostReaction[]
   channelPostMentions  ChannelPostMention[]
-  reviewsWritten  DealReview[] @relation("DealReviewAuthor")
-  reviewsReceived DealReview[] @relation("DealReviewTarget")
-  pushSubscriptions PushSubscription[]
+  reviewsWritten       DealReview[]          @relation("DealReviewAuthor")
+  reviewsReceived      DealReview[]          @relation("DealReviewTarget")
+  pushSubscriptions    PushSubscription[]
+  /// EC（2026-11-29）。出店は任意なので 0 or 1 件。
+  shop                 Shop?
+  shopCarts            Cart[]
+  shopOrders           ShopOrder[]           @relation("ShopOrderBuyer")
 
   @@index([tenantId])
   @@index([status])
@@ -333,12 +337,12 @@ model EmailJob {
 
 /// Stripe Webhookの冪等化（同じイベントIDを二度処理しない）
 model StripeEvent {
-  id        String   @id // Stripeのevent.id（evt_...）
-  type      String
+  id          String    @id // Stripeのevent.id（evt_...）
+  type        String
   /// 副作用の適用が完了した時刻。null=受信済みだが未処理（タイムアウト・強制終了で取りこぼした分）。
   /// 未処理のまま再送が来たら処理し直す。
   processedAt DateTime? @map("processed_at")
-  createdAt DateTime @default(now()) @map("created_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
 
   @@map("stripe_events")
 }
@@ -349,10 +353,10 @@ model AuditLog {
   tenantId    String   @map("tenant_id")
   actorUserId String   @map("actor_user_id")
   actorEmail  String?  @map("actor_email")
-  action      String   // 例: member.delete / member.mark_paid / admin.create / project.approve
+  action      String // 例: member.delete / member.mark_paid / admin.create / project.approve
   targetType  String?  @map("target_type")
   targetId    String?  @map("target_id")
-  detail      String?  // 補足（理由・変更前の値など）
+  detail      String? // 補足（理由・変更前の値など）
   createdAt   DateTime @default(now()) @map("created_at")
 
   @@index([tenantId, createdAt])
@@ -405,7 +409,7 @@ model Consultation {
   desiredTiming  String?  @map("desired_timing") // 希望開始時期
   budget         String? // 想定予算（選択式）
   status         String   @default("new") // new / reviewing / contacted / proposed / won / lost
-  ip             String?  // 送信元IP（レート制限・濫用対策用）
+  ip             String? // 送信元IP（レート制限・濫用対策用）
   createdAt      DateTime @default(now()) @map("created_at")
 
   @@index([tenantId])
@@ -415,22 +419,22 @@ model Consultation {
 
 /// 事務局がキュレーションする外部の食の記事（PR TIMES / note / 新聞など）。公開トップに掲載。
 model CuratedArticle {
-  id        String   @id @default(cuid())
-  tenantId  String   @map("tenant_id")
-  title     String
-  url       String // 外部記事URL
-  source    String // 出典（PR TIMES / note / 日本経済新聞 など）＝掲載媒体
+  id           String    @id @default(cuid())
+  tenantId     String    @map("tenant_id")
+  title        String
+  url          String // 外部記事URL
+  source       String // 出典（PR TIMES / note / 日本経済新聞 など）＝掲載媒体
   /// 著作権者（発表元の企業・個人）。引用の出所明示に要る。媒体名（source）とは別物。
-  author    String?
-  imageUrl  String?  @map("image_url") // サムネイル画像URL（任意）
-  excerpt   String? // 概要（任意）
-  sortOrder Int      @default(0) @map("sort_order")
-  active    Boolean  @default(true)
+  author       String?
+  imageUrl     String?   @map("image_url") // サムネイル画像URL（任意）
+  excerpt      String? // 概要（任意）
+  sortOrder    Int       @default(0) @map("sort_order")
+  active       Boolean   @default(true)
   /// Food Japan Summit がきっかけで生まれた取り組みの記事か（トップでバッジを出す）
-  fromSummit Boolean @default(false) @map("from_summit")
+  fromSummit   Boolean   @default(false) @map("from_summit")
   publishStart DateTime? @map("publish_start") // 掲載開始（未設定なら即時）
-  publishEnd   DateTime? @map("publish_end")   // 掲載終了（未設定なら無期限）
-  createdAt DateTime @default(now()) @map("created_at")
+  publishEnd   DateTime? @map("publish_end") // 掲載終了（未設定なら無期限）
+  createdAt    DateTime  @default(now()) @map("created_at")
 
   @@index([tenantId])
   @@map("curated_articles")
@@ -438,23 +442,23 @@ model CuratedArticle {
 
 /// 共創プロジェクト掲載（HANDOVER 4-1 / 画面7。2026-08-10 共創プロジェクト改修で拡張）
 model Project {
-  id          String    @id @default(cuid())
-  tenantId    String    @map("tenant_id")
-  memberId    String    @map("member_id")
-  title       String
-  body        String?
-  fromRole    String? @map("from_role") // あなたの立場（会員種別 大分類）
-  toRole      String? @map("to_role") // 相談したい相手（会員種別 大分類）
-  area        String? // 対象地域（都道府県・任意）
-  budget         String? // 予算感（例：10〜30万円 / 応相談）
-  imageUrls      String[] @map("image_urls")
-  bodyImageUrl   String?  @map("body_image_url") // 本文セクションの画像
-  tags        String[]
-  status      String    @default("draft") // draft / pending / published / closed
-  publishedAt DateTime? @map("published_at")
-  viewCount   Int       @default(0) @map("view_count")
-  createdAt   DateTime  @default(now()) @map("created_at")
-  updatedAt   DateTime  @updatedAt @map("updated_at")
+  id           String    @id @default(cuid())
+  tenantId     String    @map("tenant_id")
+  memberId     String    @map("member_id")
+  title        String
+  body         String?
+  fromRole     String?   @map("from_role") // あなたの立場（会員種別 大分類）
+  toRole       String?   @map("to_role") // 相談したい相手（会員種別 大分類）
+  area         String? // 対象地域（都道府県・任意）
+  budget       String? // 予算感（例：10〜30万円 / 応相談）
+  imageUrls    String[]  @map("image_urls")
+  bodyImageUrl String?   @map("body_image_url") // 本文セクションの画像
+  tags         String[]
+  status       String    @default("draft") // draft / pending / published / closed
+  publishedAt  DateTime? @map("published_at")
+  viewCount    Int       @default(0) @map("view_count")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
 
   // ── 目的と基本情報（全てnullable＝旧データ互換。選択肢は src/lib/project-taxonomy.ts）──
   purposeMain  String?   @map("purpose_main") // 主目的
@@ -480,14 +484,14 @@ model Project {
   existingPartners String? @map("existing_partners") // 既存の参加者・協力者（公開できる範囲で記載）
 
   // ── 条件・イベント連携 ──
-  period       String? // 実施期間
-  place        String? // 実施場所
-  rewardPolicy String?  @map("reward_policy") // 報酬・費用負担・売上分配（decided/negotiable/none/tbd。未定と無償は別値）
-  contractNote String?  @map("contract_note") // 契約・秘密保持の必要性
-  eventFlags   String[] @map("event_flags") // FJS連携（fjs_origin/miyazaki/nagoya/business_meeting/tasting/tour）
-  supportRequested Boolean @default(false) @map("support_requested") // 事務局伴走を希望
-  supportOfficial  Boolean @default(false) @map("support_official") // 「事務局伴走中」表示（事務局のみ設定可）
-  reviewNote       String? @map("review_note") // 事務局の差し戻し理由（再申請で消去・掲載者の編集画面に表示）
+  period           String? // 実施期間
+  place            String? // 実施場所
+  rewardPolicy     String?  @map("reward_policy") // 報酬・費用負担・売上分配（decided/negotiable/none/tbd。未定と無償は別値）
+  contractNote     String?  @map("contract_note") // 契約・秘密保持の必要性
+  eventFlags       String[] @map("event_flags") // FJS連携（fjs_origin/miyazaki/nagoya/business_meeting/tasting/tour）
+  supportRequested Boolean  @default(false) @map("support_requested") // 事務局伴走を希望
+  supportOfficial  Boolean  @default(false) @map("support_official") // 「事務局伴走中」表示（事務局のみ設定可）
+  reviewNote       String?  @map("review_note") // 事務局の差し戻し理由（再申請で消去・掲載者の編集画面に表示）
 
   applications ProjectApplication[]
   roles        ProjectRole[]
@@ -605,36 +609,36 @@ model Deal {
 
 /// メッセージスレッド（興味送信から発生。2会員間の会話）
 model Thread {
-  id            String   @id @default(cuid())
-  tenantId      String   @map("tenant_id")
+  id                   String    @id @default(cuid())
+  tenantId             String    @map("tenant_id")
   /// DIRECT＝1対1の商談（これまでどおり）／GROUP＝3社以上に広げたもの（2026-11-27）。
   /// ⚠️⚠️ **GROUP でも from/to はそのまま残す。** 既存の問い合わせ63か所が from/to で
   ///    絞っているため、ここを null にすると全部を書き換えることになる。
   ///    3人目以降は `participants` に入れ、一覧の問い合わせ側で足し込む。
   /// ⚠️ チャンネルはここに入れない（別の表。混ぜると他人の商談一覧に漏れる）。
-  kind          String   @default("DIRECT")
-  fromMemberId  String   @map("from_member_id") // 興味を送った側
-  toMemberId    String   @map("to_member_id") // 送られた側
-  offeringId    String?  @map("offering_id") // きっかけの共創プロジェクト
-  lastMessageAt DateTime @default(now()) @map("last_message_at")
+  kind                 String    @default("DIRECT")
+  fromMemberId         String    @map("from_member_id") // 興味を送った側
+  toMemberId           String    @map("to_member_id") // 送られた側
+  offeringId           String?   @map("offering_id") // きっかけの共創プロジェクト
+  lastMessageAt        DateTime  @default(now()) @map("last_message_at")
   /// 提案・問い合わせ時に相手が申告した金額（税込・円）。掲載者が一覧で比較するための目安で、
   /// 契約・合意ではない（構造化した条件提示は未実装）。
-  proposedAmount Int?    @map("proposed_amount")
+  proposedAmount       Int?      @map("proposed_amount")
   /// 見送り（辞退）。どちらの当事者からでも終了でき、一覧では「見送り」として区別する。
-  closedAt     DateTime? @map("closed_at")
-  closedBy     String?   @map("closed_by")
-  closedReason String?   @map("closed_reason")
+  closedAt             DateTime? @map("closed_at")
+  closedBy             String?   @map("closed_by")
+  closedReason         String?   @map("closed_reason")
   /// 「まだ開封されていません」を買い手へ知らせた日時（日次バッチ・一度だけ）。
   /// 送信済みの印なので、再送しないためにここに残す。
   leadUnopenedNoticeAt DateTime? @map("lead_unopened_notice_at")
-  createdAt     DateTime @default(now()) @map("created_at")
+  createdAt            DateTime  @default(now()) @map("created_at")
 
-  messages Message[]
-  notes    ProposalNote[]
-  offers   ContractOffer[]
-  docs     IssuedDocument[]
+  messages     Message[]
+  notes        ProposalNote[]
+  offers       ContractOffer[]
+  docs         IssuedDocument[]
   participants ThreadParticipant[]
-  reviews  DealReview[]
+  reviews      DealReview[]
 
   @@index([fromMemberId])
   @@index([toMemberId])
@@ -712,19 +716,19 @@ model ChannelMember {
 /// チャンネルの発言。⚠️ 商談の Message とは別の表（上の理由）。
 /// ⚠️ スレッド返信は商談と同じ考え方＝**入れ子は1段だけ**。
 model ChannelPost {
-  id        String   @id @default(cuid())
-  channelId String   @map("channel_id")
-  memberId  String   @map("member_id")
-  body      String
+  id           String    @id @default(cuid())
+  channelId    String    @map("channel_id")
+  memberId     String    @map("member_id")
+  body         String
   /// ぶら下がっている親の発言。⚠️ null ＝ 本文に出る。⚠️ 入れ子は1段だけ
-  parentPostId String? @map("parent_post_id")
-  createdAt DateTime @default(now()) @map("created_at")
-  deletedAt DateTime? @map("deleted_at")
+  parentPostId String?   @map("parent_post_id")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  deletedAt    DateTime? @map("deleted_at")
 
-  channel   Channel       @relation(fields: [channelId], references: [id], onDelete: Cascade)
-  member    Member        @relation(fields: [memberId], references: [id], onDelete: Cascade)
-  parent    ChannelPost?  @relation("ChannelPostThread", fields: [parentPostId], references: [id], onDelete: Cascade)
-  replies   ChannelPost[] @relation("ChannelPostThread")
+  channel   Channel               @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  member    Member                @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  parent    ChannelPost?          @relation("ChannelPostThread", fields: [parentPostId], references: [id], onDelete: Cascade)
+  replies   ChannelPost[]         @relation("ChannelPostThread")
   reactions ChannelPostReaction[]
   mentions  ChannelPostMention[]
 
@@ -771,24 +775,24 @@ model ChannelPostMention {
 /// 雛形を提示し、相手が同意した事実と日時・特記事項を残す。**電子署名ではない**。
 /// 雛形の文面は弁護士確認前（`src/lib/nda.ts`）。
 model NdaAgreement {
-  id            String    @id @default(cuid())
-  threadId      String    @unique @map("thread_id")
-  offeringId    String?   @map("offering_id")
+  id              String    @id @default(cuid())
+  threadId        String    @unique @map("thread_id")
+  offeringId      String?   @map("offering_id")
   /// 同意リクエストを送った側（甲）
-  requestedBy   String    @map("requested_by")
+  requestedBy     String    @map("requested_by")
   /// 甲・乙の表示名と住所（合意時点の内容を残す）
-  partyAName    String    @map("party_a_name")
-  partyAAddress String?   @map("party_a_address")
-  partyBName    String    @map("party_b_name")
-  partyBAddress String?   @map("party_b_address")
-  specialTerms  String?   @map("special_terms")
+  partyAName      String    @map("party_a_name")
+  partyAAddress   String?   @map("party_a_address")
+  partyBName      String    @map("party_b_name")
+  partyBAddress   String?   @map("party_b_address")
+  specialTerms    String?   @map("special_terms")
   /// 雛形のバージョン（文面を改定したときに、どの版に同意したか分かるように）
-  templateVersion String  @default("2026-08-11") @map("template_version")
+  templateVersion String    @default("2026-08-11") @map("template_version")
   /// requested / agreed / declined
-  status        String    @default("requested")
-  agreedBy      String?   @map("agreed_by")
-  agreedAt      DateTime? @map("agreed_at")
-  createdAt     DateTime  @default(now()) @map("created_at")
+  status          String    @default("requested")
+  agreedBy        String?   @map("agreed_by")
+  agreedAt        DateTime? @map("agreed_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
 
   @@map("nda_agreements")
 }
@@ -796,21 +800,21 @@ model NdaAgreement {
 /// 違反報告（2026-08-11）。ガイドライン・規約に反する疑いを事務局へ知らせる。
 /// 内容の判断と対応は事務局が行い、報告者への個別回答は約束しない（クラウドワークスと同じ方針）。
 model ViolationReport {
-  id           String   @id @default(cuid())
-  tenantId     String   @map("tenant_id")
+  id               String   @id @default(cuid())
+  tenantId         String   @map("tenant_id")
   /// 報告した会員
-  reporterMemberId String @map("reporter_member_id")
+  reporterMemberId String   @map("reporter_member_id")
   /// 報告の対象（会員・案件・やり取りのいずれか）
-  targetType   String   @map("target_type") // member / offering / thread
-  targetId     String   @map("target_id")
+  targetType       String   @map("target_type") // member / offering / thread
+  targetId         String   @map("target_id")
   /// 違反の種類（VIOLATION_KINDS）
-  kind         String
-  detail       String?
+  kind             String
+  detail           String?
   /// new / reviewing / handled / dismissed
-  status       String   @default("new")
-  adminNote    String?  @map("admin_note")
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+  status           String   @default("new")
+  adminNote        String?  @map("admin_note")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
 
   @@index([tenantId, status])
   @@map("violation_reports")
@@ -875,26 +879,26 @@ model ProposalNote {
 }
 
 model Message {
-  id             String    @id @default(cuid())
-  threadId       String    @map("thread_id")
-  senderMemberId String    @map("sender_member_id")
-  body           String
+  id              String    @id @default(cuid())
+  threadId        String    @map("thread_id")
+  senderMemberId  String    @map("sender_member_id")
+  body            String
   /// 添付1件目（2026-08-11に複数添付へ移行。既存メッセージの表示のため残置。新規は attachments に入る）
-  attachmentUrl  String?   @map("attachment_url")
-  attachmentName String?   @map("attachment_name")
+  attachmentUrl   String?   @map("attachment_url")
+  attachmentName  String?   @map("attachment_name")
   /// 添付のバイト数（送信済みメッセージで「◯KB」を表示するため）
-  attachmentSize Int?      @map("attachment_size")
+  attachmentSize  Int?      @map("attachment_size")
   /// このメッセージのきっかけになった案件。引き合い課金の判定はスレッドではなくこの値で行う
   /// （スレッドは会員ペアで1本のため、スレッドの offeringId では後続の問い合わせを判定できない）
-  offeringId     String?   @map("offering_id")
-  readAt         DateTime? @map("read_at")
+  offeringId      String?   @map("offering_id")
+  readAt          DateTime? @map("read_at")
   /// スレッド返信（2026-11-27）。この発言がぶら下がっている親の発言。
   /// ⚠️ null ＝ 本文に出る発言。値あり ＝ スレッドの中だけに出る発言。
   /// ⚠️⚠️ **入れ子は1段だけ。** 返信への返信も、同じ親にぶら下げること
   ///    （2段以上にすると、本文とスレッドのどちらに出すかが決められなくなる）。
   /// ⚠️ 未読件数は本文の発言だけで数える。スレッドの枝葉で赤い数字を増やさない。
-  parentMessageId String?  @map("parent_message_id")
-  createdAt      DateTime  @default(now()) @map("created_at")
+  parentMessageId String?   @map("parent_message_id")
+  createdAt       DateTime  @default(now()) @map("created_at")
 
   thread      Thread              @relation(fields: [threadId], references: [id], onDelete: Cascade)
   attachments MessageAttachment[]
@@ -950,7 +954,7 @@ model MessageAttachment {
 /// 認証操作の試行記録（ログイン失敗・パスワード再設定のレート制限用。総当たりとメール爆撃を防ぐ）
 model AuthAttempt {
   id        String   @id @default(cuid())
-  kind      String   // signin_failed / password_reset
+  kind      String // signin_failed / password_reset
   email     String?
   ip        String?
   createdAt DateTime @default(now()) @map("created_at")
@@ -1002,10 +1006,10 @@ model Favorite {
 
 /// 持ち寄り台帳 ★システムの中心（HANDOVER 4-1）
 model Offering {
-  id       String            @id @default(cuid())
-  memberId String            @map("member_id")
+  id        String            @id @default(cuid())
+  memberId  String            @map("member_id")
   direction OfferingDirection
-  category String // 台帳9分類（src/lib/offering-taxonomy.ts）
+  category  String // 台帳9分類（src/lib/offering-taxonomy.ts）
 
   title       String
   description String?
@@ -1047,18 +1051,18 @@ model Offering {
   desiredPartner      String?   @map("desired_partner") // 希望する相手・活用用途
 
   // ── 掲載タイプと物語（2026-08-10 第2次改善。質問に答える形式。全てnullable＝旧案件互換） ──
-  listingPurpose   String? @map("listing_purpose") // trade（商品・原料を売りたい）/ challenge（課題を一緒に解決したい）
-  tagline          String? // 一言で伝わる特徴（カード・詳細ファーストビューに表示）
-  featureDiff      String? @map("feature_diff") // 他の商品と何が違うか（特徴・こだわり）
-  backgroundStory  String? @map("background_story") // なぜ作った・売りたいのか（作り手の紹介もここに）
-  usageIdeas       String? @map("usage_ideas") // おすすめの売り場・使い方
-  challengeCurrent String? @map("challenge_current") // いま何が起きているか（課題解決型）
-  challengeScale   String? @map("challenge_scale") // 課題の規模・期限
-  challengeTried   String? @map("challenge_tried") // これまで試したこと
-  challengeAsk     String? @map("challenge_ask") // 求める協力・提案
-  challengeValue   String? @map("challenge_value") // 解決後に生まれる価値
+  listingPurpose     String? @map("listing_purpose") // trade（商品・原料を売りたい）/ challenge（課題を一緒に解決したい）
+  tagline            String? // 一言で伝わる特徴（カード・詳細ファーストビューに表示）
+  featureDiff        String? @map("feature_diff") // 他の商品と何が違うか（特徴・こだわり）
+  backgroundStory    String? @map("background_story") // なぜ作った・売りたいのか（作り手の紹介もここに）
+  usageIdeas         String? @map("usage_ideas") // おすすめの売り場・使い方
+  challengeCurrent   String? @map("challenge_current") // いま何が起きているか（課題解決型）
+  challengeScale     String? @map("challenge_scale") // 課題の規模・期限
+  challengeTried     String? @map("challenge_tried") // これまで試したこと
+  challengeAsk       String? @map("challenge_ask") // 求める協力・提案
+  challengeValue     String? @map("challenge_value") // 解決後に生まれる価値
   sampleAvailability String? @map("sample_availability") // サンプル提供：可/応相談/不可
-  priceTaxType     String? @map("price_tax_type") // 税込/税別
+  priceTaxType       String? @map("price_tax_type") // 税込/税別
 
   // ── 探している（WANT）改善（2026-08-10 買い手指示書。全てnullable＝旧案件互換） ──
   seekingType  String? @map("seeking_type") // specific/proposal/oem/surplus/codev/other（src/lib/offering-taxonomy.ts）
@@ -1069,13 +1073,40 @@ model Offering {
   verifiedLeadBy   String?   @map("verified_lead_by") // 確認した管理者（email）
   verifiedLeadNote String?   @map("verified_lead_note") // 確認根拠（法人確認・数量・予算・期限・意思など）
 
+  // ── EC（2026-11-29）。すべて任意＝既存の台帳出品はそのまま動く ──
+  /// true のときだけカートに入る。false/null＝従来どおり問い合わせのみ。
+  ecEnabled      Boolean @default(false) @map("ec_enabled")
+  /// ⚠️ `priceAmount` とは別物。あちらは「1kg◯円・応相談」の**交渉前提の提示価格**で、
+  ///    決済には使えない。EC は確定価格でないと課金できないので別カラムで持つ。
+  ecPrice        Int?    @map("ec_price") // 税込・円
+  ecStock        Int?    @map("ec_stock") // null＝在庫管理しない
+  ecSku          String? @map("ec_sku")
+  ecWeightGram   Int?    @map("ec_weight_gram") // 送料計算用
+  ecShippingType String? @map("ec_shipping_type") // normal / cool / frozen
+  ecLeadTimeDays Int?    @map("ec_lead_time_days") // 発送までの日数
+  ecMinQuantity  Int?    @map("ec_min_quantity") // 最小注文数（卸のロット）
+  ecVariants     Json?   @map("ec_variants") // Phase2：規格・サイズ違い
+
+  // ── 食品表示法（2026-11-29）。食品カテゴリでは入力必須にする ──
+  /// ⚠️ 食品をネットで売るときは、容器包装の表示事項をページにも出す必要がある。
+  ///    一般的なECの仕様では抜けやすい。出品フォームで必須化すること。
+  foodName        String?  @map("food_name") // 名称
+  foodIngredients String?  @map("food_ingredients") // 原材料名・添加物
+  foodAllergens   String[] @map("food_allergens") // アレルゲン（28品目から選択）
+  foodNetContent  String?  @map("food_net_content") // 内容量
+  foodBestBefore  String?  @map("food_best_before") // 期限表示
+  foodStorage     String?  @map("food_storage") // 保存方法
+  foodMaker       String?  @map("food_maker") // 製造者・加工者と所在地
+  foodNutrition   String?  @map("food_nutrition") // 栄養成分表示
+
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
   member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
 
-  views OfferingView[]
+  views        OfferingView[]
   requirements OfferingRequirement[]
+  cartItems    CartItem[]
 
   @@index([memberId])
   @@index([direction])
@@ -1103,24 +1134,24 @@ model OfferingRequirement {
 
 /// 課金商品マスター（価格をコードへ直書きしない。過去注文はスナップショットで保持）
 model BillingProduct {
-  id          String  @id @default(cuid())
-  tenantId    String  @map("tenant_id")
-  code        String  @unique // 不変・一意（例: contact_unlock_standard）
-  name        String
-  description String?
-  billingType String  @map("billing_type") // one_time / quote / grant
-  audience    String // sell / seek / both / banner
-  effectType  String  @map("effect_type") // featured / top_pr / urgent / matched_notice / private / applicant_only / sns / article / search_support / meeting_support / banner / contact_unlock / contact_credits
-  priceAmount Int     @map("price_amount") // 税込・円（JPYはゼロ小数）
-  durationDays Int?   @map("duration_days") // 掲載日数 or クレジット有効期限
-  unitLimit    Int?   @map("unit_limit") // クレジット件数・通知上限など
-  requiresReview Boolean @default(false) @map("requires_review")
+  id                    String   @id @default(cuid())
+  tenantId              String   @map("tenant_id")
+  code                  String   @unique // 不変・一意（例: contact_unlock_standard）
+  name                  String
+  description           String?
+  billingType           String   @map("billing_type") // one_time / quote / grant
+  audience              String // sell / seek / both / banner
+  effectType            String   @map("effect_type") // featured / top_pr / urgent / matched_notice / private / applicant_only / sns / article / search_support / meeting_support / banner / contact_unlock / contact_credits
+  priceAmount           Int      @map("price_amount") // 税込・円（JPYはゼロ小数）
+  durationDays          Int?     @map("duration_days") // 掲載日数 or クレジット有効期限
+  unitLimit             Int?     @map("unit_limit") // クレジット件数・通知上限など
+  requiresReview        Boolean  @default(false) @map("requires_review")
   /// NAKAMA会員（月額PAID）の割引率%（販促オプションに適用。0=割引なし）
-  memberDiscountPercent Int @default(0) @map("member_discount_percent")
-  active    Boolean @default(false) // 非公開で投入し、公開チェック後に有効化
-  sortOrder Int     @default(0) @map("sort_order")
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  memberDiscountPercent Int      @default(0) @map("member_discount_percent")
+  active                Boolean  @default(false) // 非公開で投入し、公開チェック後に有効化
+  sortOrder             Int      @default(0) @map("sort_order")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
 
   orderItems BillingOrderItem[]
 
@@ -1130,23 +1161,23 @@ model BillingProduct {
 
 /// 注文（決済状態）。掲載状態は ListingPromotion に分離する
 model BillingOrder {
-  id       String @id @default(cuid())
-  tenantId String @map("tenant_id")
-  memberId String @map("member_id")
-  offeringId String? @map("offering_id") // 対象案件（掲載オプションの場合）
-  status   String @default("pending_payment") // pending_payment / paid / fulfilled / payment_failed / cancelled / refunded
-  subtotalAmount Int    @map("subtotal_amount") // 税込
-  discountAmount Int    @default(0) @map("discount_amount") // 会員割引
-  totalAmount    Int    @map("total_amount")
-  currency       String @default("jpy")
-  stripeCheckoutSessionId String? @unique @map("stripe_checkout_session_id")
-  stripePaymentIntentId   String? @unique @map("stripe_payment_intent_id")
-  idempotencyKey          String? @unique @map("idempotency_key")
-  paidAt      DateTime? @map("paid_at")
-  cancelledAt DateTime? @map("cancelled_at")
-  refundedAt  DateTime? @map("refunded_at")
-  createdAt   DateTime  @default(now()) @map("created_at")
-  updatedAt   DateTime  @updatedAt @map("updated_at")
+  id                      String    @id @default(cuid())
+  tenantId                String    @map("tenant_id")
+  memberId                String    @map("member_id")
+  offeringId              String?   @map("offering_id") // 対象案件（掲載オプションの場合）
+  status                  String    @default("pending_payment") // pending_payment / paid / fulfilled / payment_failed / cancelled / refunded
+  subtotalAmount          Int       @map("subtotal_amount") // 税込
+  discountAmount          Int       @default(0) @map("discount_amount") // 会員割引
+  totalAmount             Int       @map("total_amount")
+  currency                String    @default("jpy")
+  stripeCheckoutSessionId String?   @unique @map("stripe_checkout_session_id")
+  stripePaymentIntentId   String?   @unique @map("stripe_payment_intent_id")
+  idempotencyKey          String?   @unique @map("idempotency_key")
+  paidAt                  DateTime? @map("paid_at")
+  cancelledAt             DateTime? @map("cancelled_at")
+  refundedAt              DateTime? @map("refunded_at")
+  createdAt               DateTime  @default(now()) @map("created_at")
+  updatedAt               DateTime  @updatedAt @map("updated_at")
 
   items BillingOrderItem[]
 
@@ -1157,16 +1188,16 @@ model BillingOrder {
 
 /// 注文明細（注文時の商品名・単価・内容をスナップショット保存。価格改定の影響を受けない）
 model BillingOrderItem {
-  id        String @id @default(cuid())
-  orderId   String @map("order_id")
-  productId String @map("product_id")
-  productCode String @map("product_code") // スナップショット
-  name        String // スナップショット
-  quantity    Int    @default(1)
-  unitAmount  Int    @map("unit_amount") // 割引適用後の単価（税込）
-  totalAmount Int    @map("total_amount")
-  effectType  String @map("effect_type")
-  durationDaysSnapshot Int? @map("duration_days_snapshot")
+  id                   String @id @default(cuid())
+  orderId              String @map("order_id")
+  productId            String @map("product_id")
+  productCode          String @map("product_code") // スナップショット
+  name                 String // スナップショット
+  quantity             Int    @default(1)
+  unitAmount           Int    @map("unit_amount") // 割引適用後の単価（税込）
+  totalAmount          Int    @map("total_amount")
+  effectType           String @map("effect_type")
+  durationDaysSnapshot Int?   @map("duration_days_snapshot")
 
   order   BillingOrder   @relation(fields: [orderId], references: [id], onDelete: Cascade)
   product BillingProduct @relation(fields: [productId], references: [id])
@@ -1177,20 +1208,20 @@ model BillingOrderItem {
 
 /// 有料掲載オプションの適用状態（決済状態と分離。表示クエリは endsAt でも判定する）
 model ListingPromotion {
-  id          String @id @default(cuid())
-  tenantId    String @map("tenant_id")
-  offeringId  String @map("offering_id")
-  orderItemId String? @unique @map("order_item_id") // 二重付与防止
-  effectType  String @map("effect_type") // featured / top_pr / urgent
-  status      String @default("scheduled") // pending_review / scheduled / active / expired / rejected / cancelled
-  startsAt    DateTime? @map("starts_at")
-  endsAt      DateTime? @map("ends_at")
-  reviewedBy  String?   @map("reviewed_by")
-  reviewedAt  DateTime? @map("reviewed_at")
-  reviewNote  String?   @map("review_note")
+  id                 String    @id @default(cuid())
+  tenantId           String    @map("tenant_id")
+  offeringId         String    @map("offering_id")
+  orderItemId        String?   @unique @map("order_item_id") // 二重付与防止
+  effectType         String    @map("effect_type") // featured / top_pr / urgent
+  status             String    @default("scheduled") // pending_review / scheduled / active / expired / rejected / cancelled
+  startsAt           DateTime? @map("starts_at")
+  endsAt             DateTime? @map("ends_at")
+  reviewedBy         String?   @map("reviewed_by")
+  reviewedAt         DateTime? @map("reviewed_at")
+  reviewNote         String?   @map("review_note")
   endingNoticeSentAt DateTime? @map("ending_notice_sent_at") // 終了3日前通知の一度きり制御
-  createdAt   DateTime  @default(now()) @map("created_at")
-  updatedAt   DateTime  @updatedAt @map("updated_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
 
   @@index([offeringId])
   @@index([status, endsAt])
@@ -1199,16 +1230,16 @@ model ListingPromotion {
 
 /// 初回紹介の解放記録。課金単位=売り手会員×探している案件（案件所有者は案件で一意に決まる）
 model ContactUnlock {
-  id             String @id @default(cuid())
-  tenantId       String @map("tenant_id")
-  sellerMemberId String @map("seller_member_id") // 提案する側（売り手）
-  offeringId     String @map("offering_id") // WANT案件
-  seekerMemberId String @map("seeker_member_id") // 案件の掲載者（買い手）
-  threadId       String? @map("thread_id")
-  messageId      String? @map("message_id") // 初回提案メッセージ
-  status         String  @default("unlocked") // unlocked / refunded
-  pricingTier    String  @map("pricing_tier") // standard / verified_lead
-  creditLedgerEntryId String? @map("credit_ledger_entry_id") // 消費エントリ
+  id                  String    @id @default(cuid())
+  tenantId            String    @map("tenant_id")
+  sellerMemberId      String    @map("seller_member_id") // 提案する側（売り手）
+  offeringId          String    @map("offering_id") // WANT案件
+  seekerMemberId      String    @map("seeker_member_id") // 案件の掲載者（買い手）
+  threadId            String?   @map("thread_id")
+  messageId           String?   @map("message_id") // 初回提案メッセージ
+  status              String    @default("unlocked") // unlocked / refunded
+  pricingTier         String    @map("pricing_tier") // standard / verified_lead
+  creditLedgerEntryId String?   @map("credit_ledger_entry_id") // 消費エントリ
   openedAt            DateTime? @map("opened_at") // 相手が初回メッセージを開封した日時
   unreadRefundDueAt   DateTime? @map("unread_refund_due_at") // 送信+14日
   unreadRefundedAt    DateTime? @map("unread_refunded_at") // 未読返還済み（一度きり）
@@ -1223,15 +1254,15 @@ model ContactUnlock {
 
 /// 条件一致通知の実行記録（購入→審査→送信。二重送信をorderItemId uniqueで防止）
 model MatchedNotice {
-  id          String  @id @default(cuid())
-  tenantId    String  @map("tenant_id")
-  offeringId  String  @map("offering_id")
-  orderItemId String? @unique @map("order_item_id")
-  status      String  @default("pending_review") // pending_review / sent / rejected
+  id          String    @id @default(cuid())
+  tenantId    String    @map("tenant_id")
+  offeringId  String    @map("offering_id")
+  orderItemId String?   @unique @map("order_item_id")
+  status      String    @default("pending_review") // pending_review / sent / rejected
   criteria    String? // 抽出条件のメモ（案件カテゴリ・地域など）
-  targetCount Int?    @map("target_count") // 購入時に提示した予定件数
-  sentCount   Int?    @map("sent_count") // 実際に送った件数
-  reviewNote  String? @map("review_note")
+  targetCount Int?      @map("target_count") // 購入時に提示した予定件数
+  sentCount   Int?      @map("sent_count") // 実際に送った件数
+  reviewNote  String?   @map("review_note")
   sentAt      DateTime? @map("sent_at")
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @updatedAt @map("updated_at")
@@ -1243,19 +1274,19 @@ model MatchedNotice {
 
 /// 紹介クレジット台帳（残高は上書きせず増減理由を追記。正のエントリ=ロット、負のエントリはロットを参照）
 model ContactCreditLedger {
-  id       String @id @default(cuid())
-  tenantId String @map("tenant_id")
-  memberId String @map("member_id")
-  entryType String @map("entry_type") // purchase / grant / member_monthly / refund / consume / release / expire / admin_adjust
-  creditType String @map("credit_type") // standard（通常案件）/ verified（優良案件）
-  quantity   Int // 正=付与ロット、負=消費・失効
-  lotEntryId String? @map("lot_entry_id") // 負のエントリが消費するロット（正エントリ）のid
-  expiresAt  DateTime? @map("expires_at") // ロットの有効期限（null=無期限）
-  orderItemId     String? @map("order_item_id")
-  contactUnlockId String? @map("contact_unlock_id")
-  idempotencyKey  String? @unique @map("idempotency_key") // 二重付与・二重返還防止
-  note      String?
-  createdAt DateTime @default(now()) @map("created_at")
+  id              String    @id @default(cuid())
+  tenantId        String    @map("tenant_id")
+  memberId        String    @map("member_id")
+  entryType       String    @map("entry_type") // purchase / grant / member_monthly / refund / consume / release / expire / admin_adjust
+  creditType      String    @map("credit_type") // standard（通常案件）/ verified（優良案件）
+  quantity        Int // 正=付与ロット、負=消費・失効
+  lotEntryId      String?   @map("lot_entry_id") // 負のエントリが消費するロット（正エントリ）のid
+  expiresAt       DateTime? @map("expires_at") // ロットの有効期限（null=無期限）
+  orderItemId     String?   @map("order_item_id")
+  contactUnlockId String?   @map("contact_unlock_id")
+  idempotencyKey  String?   @unique @map("idempotency_key") // 二重付与・二重返還防止
+  note            String?
+  createdAt       DateTime  @default(now()) @map("created_at")
 
   @@index([memberId, creditType])
   @@index([lotEntryId])
@@ -1315,18 +1346,18 @@ model IssuedDocument {
 /// 開封後の往復は無料。提案側の紹介料（ContactUnlock）と表裏で、
 /// 「初回の接点に紹介料」という一本のルールにするための仕組み。
 model LeadUnlock {
-  id         String   @id @default(cuid())
-  tenantId   String   @map("tenant_id")
+  id                  String   @id @default(cuid())
+  tenantId            String   @map("tenant_id")
   /// 開封した側＝案件の掲載者（売り手）
-  memberId   String   @map("member_id")
+  memberId            String   @map("member_id")
   /// 問い合わせた側（買い手）
-  buyerMemberId String @map("buyer_member_id")
-  threadId   String   @unique @map("thread_id")
-  offeringId String?  @map("offering_id")
+  buyerMemberId       String   @map("buyer_member_id")
+  threadId            String   @unique @map("thread_id")
+  offeringId          String?  @map("offering_id")
   /// 消費したクレジットの記録（台帳のエントリ）
-  creditLedgerEntryId String? @map("credit_ledger_entry_id")
-  openedAt   DateTime @default(now()) @map("opened_at")
-  createdAt  DateTime @default(now()) @map("created_at")
+  creditLedgerEntryId String?  @map("credit_ledger_entry_id")
+  openedAt            DateTime @default(now()) @map("opened_at")
+  createdAt           DateTime @default(now()) @map("created_at")
 
   @@index([memberId])
   @@index([buyerMemberId])
@@ -1571,9 +1602,9 @@ model ContactCard {
   /// AIが出した「一緒にできそうなこと」（2026-11-28）。
   /// ⚠️⚠️ **これは提案であって事実ではない。** 画面でも必ずそう書く。
   ///    名刺に無いことを相手の実績のように見せない。
-  ideas String[] @default([])
+  ideas         String[] @default([])
   /// 最初のごあいさつの下書き（AI）。送る前に本人が直す前提
-  greetingDraft String? @map("greeting_draft")
+  greetingDraft String?  @map("greeting_draft")
 
   /// 相手がNAKAMA会員だと分かったら結ぶ
   linkedMemberId String? @map("linked_member_id")
@@ -1669,8 +1700,8 @@ model Post {
   body String
 
   /// 外部記事を紹介するときのURLと見出し（本文だけの投稿では空）
-  linkUrl   String? @map("link_url")
-  linkTitle String? @map("link_title")
+  linkUrl      String? @map("link_url")
+  linkTitle    String? @map("link_title")
   /// リンク先のページから自動で読んだ見出し画像と媒体名（OGP。2026-11-21 追加）
   /// ⚠️ linkImageUrl は**外部のURLをそのまま画面に出さない**。/api/link-image/[postId] 経由で配る
   ///    （img-src 'self' を崩さないため。CSPは next.config.ts）
@@ -1770,7 +1801,7 @@ model Relationship {
   strengthAtLastContact Float    @default(0) @map("strength_at_last_contact")
   lastContactAt         DateTime @map("last_contact_at")
   /// 最後の接触の種類（card-relationship.ts の ContactKind）
-  lastKind String @map("last_kind")
+  lastKind              String   @map("last_kind")
 
   /// 出会った文脈（card-context.ts の MeetContext.code）。複数持てる＝重なりが効く
   contextCodes String[] @map("context_codes")
@@ -1923,7 +1954,6 @@ model MemberLink {
   @@map("member_links")
 }
 
-
 /// 取引が完了したあとの、相手への評価（2026-11-28）。
 /// ⚠️⚠️ **両者が出すまで、どちらにも見せない。** 先に見えると報復になる
 ///    （メルカリ・クラウドワークスと同じ理由）。14日で締め切り、片方だけなら出したほうを公開。
@@ -1931,19 +1961,19 @@ model MemberLink {
 ///    取引件数が少ないうちは、星の平均がブレて意味を持たない。
 /// ⚠️ 金額・相手の会社名は持たない（実績に出さないため）。
 model DealReview {
-  id             String   @id @default(cuid())
-  threadId       String   @map("thread_id")
+  id             String    @id @default(cuid())
+  threadId       String    @map("thread_id")
   /// 書いた人
-  authorMemberId String   @map("author_member_id")
+  authorMemberId String    @map("author_member_id")
   /// 評価される側
-  targetMemberId String   @map("target_member_id")
+  targetMemberId String    @map("target_member_id")
   /// またこの会社と取引したいか
-  wouldWorkAgain Boolean  @map("would_work_again")
+  wouldWorkAgain Boolean   @map("would_work_again")
   /// 一言（任意・80字）
-  comment        String?  @db.VarChar(80)
+  comment        String?   @db.VarChar(80)
   /// 両者が出した時点で入る。null でも createdAt から14日経てば公開扱い（lib/track-record.ts）
   publishedAt    DateTime? @map("published_at")
-  createdAt      DateTime @default(now()) @map("created_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
 
   thread Thread @relation(fields: [threadId], references: [id], onDelete: Cascade)
   author Member @relation("DealReviewAuthor", fields: [authorMemberId], references: [id], onDelete: Cascade)
@@ -1961,16 +1991,16 @@ model DealReview {
 /// ⚠️ 端末側で通知を切られると、送信時に 404/410 が返る。そのときは**この行を消す**
 ///    （消さないと、毎回失敗する宛先に送り続けることになる）。
 model PushSubscription {
-  id        String   @id @default(cuid())
-  memberId  String   @map("member_id")
+  id         String    @id @default(cuid())
+  memberId   String    @map("member_id")
   /// 宛先URL（ブラウザが発行する。端末＋ブラウザごとに違う）
-  endpoint  String   @unique
+  endpoint   String    @unique
   /// 暗号化に使う鍵（ブラウザが発行）
-  p256dh    String
-  auth      String
+  p256dh     String
+  auth       String
   /// どの端末か分かるように（「iPhoneの通知を切る」ができるように）
-  userAgent String?  @map("user_agent")
-  createdAt DateTime @default(now()) @map("created_at")
+  userAgent  String?   @map("user_agent")
+  createdAt  DateTime  @default(now()) @map("created_at")
   lastUsedAt DateTime? @map("last_used_at")
 
   member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
@@ -1994,4 +2024,238 @@ model PushKey {
   createdAt  DateTime @default(now()) @map("created_at")
 
   @@map("push_keys")
+}
+
+// ════════════════════════════════════════════════════════════════════
+// EC（2026-11-29 ユーザー決定）
+//
+// 第一原則：**動いた時にだけ手数料を頂戴する。**
+//   出店無料・月額無料・初期費用なし。売れたときだけ取引額から頂く。
+//   ⚠️ あとから月額を足すとこの約束が崩れる。固定費は未来にわたって取らない。
+//
+// 料率は `FeePlan` に持たせ、**コードへ直書きしない**。
+//   既存ルール「金額は lib/billing-core.ts の定数から出す」と同じ考え方。
+//   理由＝産直(20%)とB2B卸(8%)で別料率が要る／大口は必ず交渉してくる。
+//
+// 金銭はStripe Connectが動かし、**NAKAMAは一円も預からない**（資金決済法）。
+// ════════════════════════════════════════════════════════════════════
+
+/// 料率マスター。これがあるおかげで、料率を変えるのにデプロイが要らない。
+model FeePlan {
+  id          String  @id @default(cuid())
+  code        String  @unique // standard / wholesale
+  name        String
+  description String?
+
+  /// 基点（basis point）で持つ。500 = 5.00%。
+  /// ⚠️ 小数(%)で持つと丸め誤差で1円ずれる。整数の基点で持ち、計算時に /10000 する。
+  buyerFeeRate  Int @map("buyer_fee_rate")
+  sellerFeeRate Int @map("seller_fee_rate")
+
+  /// ボリューム逓減（Phase2）。月間取引額がこれを超えたら sellerFeeRate を下げる。
+  volumeThreshold     Int? @map("volume_threshold")
+  volumeSellerFeeRate Int? @map("volume_seller_fee_rate")
+
+  isDefault Boolean @default(false) @map("is_default")
+  isActive  Boolean @default(true) @map("is_active")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  shops Shop[]
+
+  @@map("fee_plans")
+}
+
+/// 出店者。Member と 1:1。出店は無料。
+model Shop {
+  id       String @id @default(cuid())
+  memberId String @unique @map("member_id")
+
+  slug        String  @unique // /shop/[slug]
+  name        String
+  description String?
+  headerUrl   String? @map("header_url")
+
+  /// 審査通過かつ Stripe の本人確認が終わって初めて true。
+  isOpen Boolean @default(false) @map("is_open")
+
+  // ── Stripe Connect（Express）──
+  /// ⚠️ NAKAMAは資金を保持しない。買い手のカードから Stripe が直接
+  ///    「出店者へ」「NAKAMAへ(application_fee)」と分けて送る。
+  stripeAccountId      String?   @unique @map("stripe_account_id")
+  stripeChargesEnabled Boolean   @default(false) @map("stripe_charges_enabled")
+  stripePayoutsEnabled Boolean   @default(false) @map("stripe_payouts_enabled")
+  stripeOnboardedAt    DateTime? @map("stripe_onboarded_at")
+
+  /// 料率。null＝既定プラン（standard）。大口や卸はここを差し替える。
+  feePlanId String? @map("fee_plan_id")
+
+  // ── 特定商取引法に基づく表記（出店者ごとに必須）──
+  /// ⚠️ 販売業者は**出店者**であってNAKAMAではない。
+  ///    既存の /tokushoho は NAKAMA 自身（クレジット販売）のもので、これとは別物。
+  ///    氏名・住所・電話は省略できない。空のまま公開させないこと。
+  legalName         String? @map("legal_name")
+  legalManager      String? @map("legal_manager")
+  legalPostalCode   String? @map("legal_postal_code")
+  legalAddress      String? @map("legal_address")
+  legalPhone        String? @map("legal_phone")
+  legalEmail        String? @map("legal_email")
+  legalReturnPolicy String? @map("legal_return_policy")
+
+  // ── 出店審査 ──
+  reviewStatus    String    @default("draft") @map("review_status") // draft/pending/approved/rejected
+  reviewedAt      DateTime? @map("reviewed_at")
+  reviewedBy      String?   @map("reviewed_by")
+  reviewNote      String?   @map("review_note")
+  /// 通信販売酒類小売業免許。⚠️ 無い出店者に酒類カテゴリを出させない。
+  liquorLicenseNo String?   @map("liquor_license_no")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  member        Member             @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  feePlan       FeePlan?           @relation(fields: [feePlanId], references: [id])
+  shippingRates ShopShippingRate[]
+  carts         Cart[]
+  orders        ShopOrder[]
+
+  @@index([isOpen])
+  @@index([reviewStatus])
+  @@map("shops")
+}
+
+/// 送料表。都道府県 × 配送区分。
+/// ⚠️ 送料を出店者が注文ごとに自由入力できるようにしてはいけない。
+///    手数料の対象は商品代金のみなので、「商品1円＋送料9,999円」で手数料を逃れられる。
+///    料率で縛らず、この表から自動計算することで構造的に塞ぐ。
+model ShopShippingRate {
+  id     String @id @default(cuid())
+  shopId String @map("shop_id")
+
+  shippingType  String  @map("shipping_type") // normal / cool / frozen
+  prefecture    String? // null＝全国一律
+  fee           Int // 税込・円
+  freeThreshold Int?    @map("free_threshold") // この金額以上で送料無料
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@unique([shopId, shippingType, prefecture])
+  @@map("shop_shipping_rates")
+}
+
+/// カート。会員×出店者で1つ。
+/// ⚠️ 複数の出店者をまとめて1決済にしない（Phase1）。送料・発送・返品・入金先が
+///    店ごとに違うため、まとめるとUIも経理も破綻する。/cart で店ごとに並べる。
+model Cart {
+  id       String @id @default(cuid())
+  memberId String @map("member_id")
+  shopId   String @map("shop_id")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  member Member     @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  shop   Shop       @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  items  CartItem[]
+
+  @@unique([memberId, shopId])
+  @@map("carts")
+}
+
+model CartItem {
+  id         String @id @default(cuid())
+  cartId     String @map("cart_id")
+  offeringId String @map("offering_id")
+  quantity   Int
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  cart     Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  offering Offering @relation(fields: [offeringId], references: [id], onDelete: Cascade)
+
+  @@unique([cartId, offeringId])
+  @@map("cart_items")
+}
+
+/// EC注文。
+/// ⚠️ `BillingOrder`（NAKAMA自身がクレジット等を売る注文）とは**別物**。混ぜないこと。
+///    あちらは売り手がNAKAMA、こちらは売り手が出店者。
+model ShopOrder {
+  id            String @id @default(cuid())
+  code          String @unique // 表示用の注文番号
+  shopId        String @map("shop_id")
+  buyerMemberId String @map("buyer_member_id")
+
+  status String @default("pending") // pending/paid/preparing/shipped/completed/cancelled/refunded
+
+  // ── 金額はすべて注文時点のスナップショット ──
+  // ⚠️ あとで商品価格や料率を変えても、確定した注文は絶対に動かさない。
+  //    動かすと返金額と経理が合わなくなる。
+  subtotal    Int // 商品代金合計（税込）。手数料の計算対象はここだけ
+  shippingFee Int @map("shipping_fee") // 送料表から自動計算。手数料はかけない
+
+  buyerFeeRate    Int @map("buyer_fee_rate") // 基点
+  buyerFeeAmount  Int @map("buyer_fee_amount") // 買い手が上乗せで払う額
+  sellerFeeRate   Int @map("seller_fee_rate") // 基点
+  sellerFeeAmount Int @map("seller_fee_amount") // 売り手から差し引く額
+  feeAmount       Int @map("fee_amount") // NAKAMAの取り分＝buyerFee + sellerFee
+  payoutAmount    Int @map("payout_amount") // 出店者の取り分＝subtotal − sellerFee
+  chargeAmount    Int @map("charge_amount") // 買い手への請求額＝subtotal + shippingFee + buyerFee
+
+  // ── 配送先 ──
+  // ⚠️ Member の住所とは別に持つ。送り先が本店と違うことが普通にある。
+  //    個人情報なので RLS 必須。クライアントから直接引かせない。
+  shipName       String  @map("ship_name")
+  shipPostalCode String  @map("ship_postal_code")
+  shipPrefecture String  @map("ship_prefecture")
+  shipAddress    String  @map("ship_address")
+  shipPhone      String  @map("ship_phone")
+  shipNote       String? @map("ship_note")
+
+  // ── Stripe ──
+  stripePaymentIntentId String?   @unique @map("stripe_payment_intent_id")
+  stripeCheckoutId      String?   @unique @map("stripe_checkout_id")
+  paidAt                DateTime? @map("paid_at")
+
+  // ── 発送 ──
+  shippedAt       DateTime? @map("shipped_at")
+  trackingCarrier String?   @map("tracking_carrier")
+  trackingNumber  String?   @map("tracking_number")
+  completedAt     DateTime? @map("completed_at")
+
+  cancelledAt    DateTime? @map("cancelled_at")
+  cancelReason   String?   @map("cancel_reason")
+  refundedAmount Int?      @map("refunded_amount")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  shop  Shop            @relation(fields: [shopId], references: [id])
+  buyer Member          @relation("ShopOrderBuyer", fields: [buyerMemberId], references: [id])
+  items ShopOrderItem[]
+
+  @@index([shopId, status])
+  @@index([buyerMemberId])
+  @@index([createdAt])
+  @@map("shop_orders")
+}
+
+/// 注文明細。
+/// ⚠️ 商品名・価格・画像は注文時点のコピーを持つ。商品が消えても注文履歴は読める。
+model ShopOrderItem {
+  id         String  @id @default(cuid())
+  orderId    String  @map("order_id")
+  offeringId String? @map("offering_id") // 商品が削除されたら null
+
+  titleSnapshot String  @map("title_snapshot")
+  priceSnapshot Int     @map("price_snapshot")
+  imageSnapshot String? @map("image_snapshot")
+  quantity      Int
+  lineTotal     Int     @map("line_total")
+
+  order ShopOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@map("shop_order_items")
 }
