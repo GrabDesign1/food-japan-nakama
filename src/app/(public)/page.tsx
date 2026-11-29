@@ -156,34 +156,51 @@ export default async function MarchePage() {
       <MarcheHeader loggedIn={Boolean(su)} />
 
       {/* ── ヒーロー ───────────────────────────────── */}
+      {/* ── ヒーロー ─────────────────────────────────
+          ⚠️⚠️ **縦に場所を取らせない**（2026-11-29 ユーザー指示「場所取らないように細く」）。
+             買い物の画面なので、主役は売り場と商品。ヒーローが1画面を占めると、
+             スクロールしないと商品に辿り着けず、そのまま帰られる。
+          ⚠️ 左にロゴ・右に言葉の2段組み。縦に積むと、それだけで画面の高さを食う。
+             スマホでは積むしかないので、そのぶん余白と文字を詰める。 */}
       <section className="border-b border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)]">
-        <div className="mx-auto max-w-[1180px] px-4 py-10 sm:py-14">
-          {/* ⚠️ ヒーローにはロゴ全体（キャッチコピーまで）。ここが名前を一番伝える場所。 */}
-          <MarcheLogo variant="full" priority />
-          <h1 className="mt-6 text-[26px] font-bold leading-[1.35] tracking-[0.02em] text-[var(--md-sys-color-on-surface)] sm:text-[32px]">
-            生産者から、まっすぐ食卓へ。
-          </h1>
-          <p className="mt-3 max-w-[640px] text-[14px] leading-7 text-[var(--md-sys-color-on-surface-variant)]">
-            FOOD JAPAN SUMMIT に集まった全国の生産者・食品メーカーが、自分の手で売っています。
-            間に問屋は入りません。道の駅をそのままインターネットに持ってきたような市場です。
-          </p>
-          <div className="mt-5 flex flex-wrap items-center gap-3">
-            <Link
-              href="/market"
-              className="inline-flex items-center rounded-full bg-[var(--md-sys-color-primary)] px-6 py-3 text-[14px] font-bold text-[var(--md-sys-color-on-primary)] hover:opacity-90"
-            >
-              {/* ⚠️ 件数は「いま買えるもの」だけを数える。
-                  事業者向け（お問い合わせ）のぶんを混ぜて「商品◯件」と出すと、
-                  押した人が1つも買えずに戻ることになる。 */}
-              ぜんぶの商品を見る
-              {cards.length > 0 ? <span className="ml-1 opacity-80">（{cards.length}）</span> : null}
-            </Link>
-            <Link
-              href="/business"
-              className="inline-flex items-center rounded-full border border-[var(--md-sys-color-outline)] px-6 py-3 text-[14px] text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)]"
-            >
-              売りたい方・仕入れたい方はこちら
-            </Link>
+        <div className="mx-auto max-w-[1180px] px-4 py-5 sm:py-7">
+          {/* ⚠️ 2段組みは md（768px）から。lg（1024px）からにすると、1000px のノートPCで
+                1段に落ちてヒーローが間延びする（実測）。 */}
+            <div className="grid grid-cols-1 items-center gap-4 md:grid-cols-[minmax(0,280px)_1fr] md:gap-7 lg:grid-cols-[minmax(0,360px)_1fr] lg:gap-10">
+            {/* ⚠️ ヒーローのロゴはキャッチコピーまで入った全体版。名前を一番伝える場所。 */}
+            <MarcheLogo variant="full" priority />
+
+            <div className="min-w-0">
+              <h1 className="text-[18px] font-bold leading-[1.4] tracking-[0.02em] text-[var(--md-sys-color-on-surface)] sm:text-[24px]">
+                生産者から、まっすぐ食卓へ。
+              </h1>
+              {/* ⚠️ スマホは2行で止める。ここで3〜4行使うと、商品が1画面目から消える。 */}
+              <p className="mt-2 line-clamp-2 max-w-[620px] text-[13px] leading-6 text-[var(--md-sys-color-on-surface-variant)] sm:line-clamp-none">
+                FOOD JAPAN SUMMIT に集まった全国の生産者・食品メーカーが、自分の手で売っています。
+                間に問屋は入りません。
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-2 sm:mt-4 sm:gap-2.5">
+                <Link
+                  href="/market"
+                  className="inline-flex items-center rounded-full bg-[var(--md-sys-color-primary)] px-5 py-2.5 text-[13px] font-bold text-[var(--md-sys-color-on-primary)] hover:opacity-90"
+                >
+                  {/* ⚠️ 件数は「いま買えるもの」だけを数える。
+                      事業者向け（お問い合わせ）のぶんを混ぜて「商品◯件」と出すと、
+                      押した人が1つも買えずに戻ることになる。 */}
+                  ぜんぶの商品を見る
+                  {cards.length > 0 ? <span className="ml-1 opacity-80">（{cards.length}）</span> : null}
+                </Link>
+                <Link
+                  href="/business"
+                  className="inline-flex items-center rounded-full border border-[var(--md-sys-color-outline)] px-5 py-2.5 text-[13px] text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)]"
+                >
+                  {/* ⚠️ スマホはヘッダーの「事業者の方へ」を隠しているので、ここが唯一の入口。
+                      長い文言だと折り返して2行ぶん場所を取るため、短くする。 */}
+                  <span className="sm:hidden">事業者の方へ</span>
+                  <span className="hidden sm:inline">売りたい方・仕入れたい方はこちら</span>
+                </Link>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -373,7 +390,7 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section className="mt-12">
+    <section className="mt-9">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-[18px] font-bold leading-[1.5] text-[var(--md-sys-color-on-surface)]">{title}</h2>
         {more ? (

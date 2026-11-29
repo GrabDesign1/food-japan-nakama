@@ -42,8 +42,8 @@ export function MarcheLogo({
         width={W}
         height={H}
         priority={priority}
-        sizes="(max-width: 640px) 80vw, 420px"
-        className="h-auto w-full max-w-[420px] mix-blend-multiply"
+        sizes="(max-width: 1024px) 70vw, 360px"
+        className="h-auto w-full max-w-[210px] mix-blend-multiply sm:max-w-[280px] lg:max-w-[360px]"
       />
     );
   }
