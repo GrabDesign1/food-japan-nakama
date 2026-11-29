@@ -11,6 +11,7 @@ type Order = {
   subtotal: number; shippingFee: number; payoutAmount: number; sellerFeeAmount: number;
   items: { title: string; quantity: number; lineTotal: number }[];
   trackingCarrier: string | null; trackingNumber: string | null;
+  desiredDelivery: string | null;
 };
 
 const yen = (n: number) => `${n.toLocaleString()}円`;
@@ -54,6 +55,12 @@ export function OrderRow({ order }: { order: Order }) {
         <p>〒{order.shipPostalCode} {order.shipPrefecture}{order.shipAddress}</p>
         <p>{order.shipPhone}</p>
         {order.shipNote ? <p className="mt-1 text-[var(--muted)]">ご要望：{order.shipNote}</p> : null}
+        {/* ⚠️ 生鮮は受け取れない日に送るのがいちばんの事故。発送画面で必ず見えるようにする。 */}
+        {order.desiredDelivery ? (
+          <p className="mt-2 rounded-[8px] bg-[#fff3d6] px-3 py-1.5 font-bold text-[#8a6100]">
+            お届け希望：{order.desiredDelivery}
+          </p>
+        ) : null}
       </div>
 
       {needsShipping ? (

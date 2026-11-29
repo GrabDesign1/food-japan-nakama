@@ -22,6 +22,10 @@ export type CartLine = {
   quantity: number;
   lineTotal: number;
   shippingType: string;
+  /// ⚠️ 適格請求書は税率ごとの内訳が要る。食品8%・酒類10%。
+  taxRate: number;
+  /// 発送までの日数。お届け希望日の最短を決めるのに使う。
+  leadTimeDays: number | null;
   stock: number | null;
   minQuantity: number | null;
   /** 買えない理由（在庫切れ・販売停止など）。null なら買える。 */
@@ -72,6 +76,8 @@ export async function listMyCarts(memberId: string): Promise<CartView[]> {
           quantity: it.quantity,
           lineTotal: unit * it.quantity,
           shippingType: o.ecShippingType ?? "normal",
+          taxRate: o.ecTaxRate,
+          leadTimeDays: o.ecLeadTimeDays,
           stock: o.ecStock,
           minQuantity: o.ecMinQuantity,
           problem: check.ok ? null : check.reason,

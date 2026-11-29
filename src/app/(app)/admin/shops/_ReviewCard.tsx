@@ -16,6 +16,8 @@ type ShopRow = {
   stripeAccountId: string | null; stripeChargesEnabled: boolean; stripePayoutsEnabled: boolean;
   feePlanId: string | null;
   sellCategories: string[]; businessStatus: string | null; annualRevenue: string | null;
+  corporateNumber: string | null;
+  invoiceCheck: { status: string; message: string };
   payoutDelayDays: number; maxOrderAmount: number | null;
   trustedAt: string | null; trustedBy: string | null; riskReason: string;
   memberName: string; memberPrefecture: string | null; memberContact: string | null;
@@ -69,6 +71,28 @@ export function ReviewCard({ shop, plans }: { shop: ShopRow; plans: Plan[] }) {
           {" ／ 年商 "}
           {annualRevenueLabel(shop.annualRevenue)}
         </p>
+
+        {/* ⓪-2 法人番号とインボイスの突合（2026-11-29）
+            ⚠️ 不一致は「別法人の番号」か「打ち間違い」。どちらも承認前に潰す。 */}
+        <div className="mt-3">
+          <p className="text-[12px] font-bold text-[var(--ink)]">⓪ 法人番号・インボイス</p>
+          <p className="mt-1 text-[12px] text-[var(--ink-2)]">
+            {shop.corporateNumber
+              ? <>登記：<strong>{shop.corporateNumber}</strong>（国税庁から取得）</>
+              : <span className="text-[var(--muted)]">法人番号が未取得（個人事業主、または自動検索を使わず手入力）</span>}
+          </p>
+          <p
+            className={`mt-1 text-[12px] leading-5 ${
+              shop.invoiceCheck.status === "mismatch" || shop.invoiceCheck.status === "invalid"
+                ? "font-bold text-[#b3261e]"
+                : shop.invoiceCheck.status === "missing"
+                  ? "text-[var(--muted)]"
+                  : "text-[var(--green-d)]"
+            }`}
+          >
+            {shop.invoiceCheck.message}
+          </p>
+        </div>
 
         {/* ① 特商法 */}
         <div className="mt-3">

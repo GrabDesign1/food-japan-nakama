@@ -58,6 +58,10 @@ export default async function ShopOrdersPage() {
                 subtotal: o.subtotal, shippingFee: o.shippingFee,
                 payoutAmount: o.payoutAmount, sellerFeeAmount: o.sellerFeeAmount,
                 trackingCarrier: o.trackingCarrier, trackingNumber: o.trackingNumber,
+                desiredDelivery: o.desiredDeliveryDate
+                  ? new Intl.DateTimeFormat("ja-JP", { dateStyle: "long", timeZone: "Asia/Tokyo" }).format(o.desiredDeliveryDate)
+                    + (o.desiredDeliverySlot ? `／${o.desiredDeliverySlot}` : "")
+                  : null,
                 items: o.items.map((i) => ({ title: i.titleSnapshot, quantity: i.quantity, lineTotal: i.lineTotal })),
               }}
             />

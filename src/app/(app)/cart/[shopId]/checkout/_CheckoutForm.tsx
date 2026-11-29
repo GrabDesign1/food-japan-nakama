@@ -18,12 +18,14 @@ type Quote = {
 const yen = (n: number) => `${n.toLocaleString()}円`;
 
 export function CheckoutForm({
-  shopId, shopName, lines, prefectures, initialQuote, initialPrefecture, quoteError, defaults,
+  shopId, shopName, lines, prefectures, initialQuote, initialPrefecture, quoteError, defaults, delivery,
 }: {
   shopId: string; shopName: string; lines: Line[];
   prefectures: readonly string[];
   initialQuote: Quote; initialPrefecture: string; quoteError: string | null;
   defaults: { name: string; postalCode: string; address: string; phone: string };
+  /** お届け希望日。出店者が無効にしていれば null */
+  delivery: { minDate: string; maxDate: string; slots: string[] } | null;
 }) {
   const [state, action, pending] = useActionState<CartState, FormData>(
     async (prev, fd) => {
@@ -77,6 +79,37 @@ export function CheckoutForm({
         </F>
         <F label="ご要望">
           <textarea name="shipNote" rows={3} className={input()} />
+        </F>
+
+        {/* ── お届け希望日（2026-11-29）──
+            ⚠️ 生鮮は受け取れない日に届くのがいちばんの事故。選べる範囲はサーバーが決める。 */}
+        {delivery ? (
+          <>
+            <h2 className="pt-2 text-[16px] font-bold text-[var(--ink)]">お届け希望</h2>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <F label="お届け希望日" hint={`${delivery.minDate} 以降をお選びいただけます。`}>
+                <input
+                  type="date" name="desiredDeliveryDate"
+                  min={delivery.minDate} max={delivery.maxDate}
+                  className={input()}
+                />
+              </F>
+              {delivery.slots.length > 0 ? (
+                <F label="時間帯">
+                  <select name="desiredDeliverySlot" className={input()}>
+                    <option value="">指定なし</option>
+                    {delivery.slots.map((s) => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                </F>
+              ) : null}
+            </div>
+          </>
+        ) : null}
+
+        {/* ── 領収書（2026-11-29）。B2Bバイヤーは必ず要求する ── */}
+        <h2 className="pt-2 text-[16px] font-bold text-[var(--ink)]">領収書</h2>
+        <F label="宛名" hint="空欄なら、お届け先のお名前で発行します。ご購入後すぐに印刷できます。">
+          <input name="receiptName" defaultValue={defaults.name} className={input()} />
         </F>
       </div>
 

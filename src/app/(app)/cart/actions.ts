@@ -12,7 +12,7 @@ import { getOrCreateMemberForUser } from "@/lib/member";
 import { prisma } from "@/lib/db";
 import { stripeEc as stripe } from "@/lib/stripe-ec";
 import { quoteCart } from "@/lib/cart";
-import { checkPurchasable, generateOrderCode } from "@/lib/ec-core";
+import { checkPurchasable, generateOrderCode, isSelectableDeliveryDate } from "@/lib/ec-core";
 import { checkOrderAmountLimit } from "@/lib/shop-risk";
 import { PREFECTURES } from "@/lib/member-taxonomy";
 
@@ -107,6 +107,18 @@ export async function startCheckout(_prev: CartState, fd: FormData): Promise<Car
   const shipPrefecture = s(fd.get("shipPrefecture"));
   if (!PREFECTURES.includes(shipPrefecture)) return { error: "お届け先の都道府県を選んでください。" };
 
+  // ── お届け希望日（2026-11-29）──
+  // ⚠️ 守れない日を受け付けない。発送までの日数＋輸送1日より前は弾く。
+  let desiredDeliveryDate: Date | null = null;
+  const dateRaw = s(fd.get("desiredDeliveryDate"));
+  if (dateRaw) {
+    const d = new Date(`${dateRaw}T00:00:00+09:00`);
+    if (Number.isNaN(d.getTime())) return { error: "お届け希望日の形式が正しくありません。" };
+    desiredDeliveryDate = d;
+  }
+  const desiredDeliverySlot = s(fd.get("desiredDeliverySlot")) || null;
+  const receiptName = s(fd.get("receiptName")) || null;
+
   const ship = {
     shipName: s(fd.get("shipName")),
     shipPostalCode: s(fd.get("shipPostalCode")),
@@ -125,6 +137,14 @@ export async function startCheckout(_prev: CartState, fd: FormData): Promise<Car
   // ⚠️ 金額はここで確定する。クライアントの値は一切使わない。
   const q = await quoteCart(m.id, shopId, shipPrefecture);
   if (!q.ok) return { error: q.error };
+
+  if (desiredDeliveryDate) {
+    // カートの中でいちばん遅い発送日数に合わせる
+    const lead = q.lines.reduce((mx, l) => Math.max(mx, l.leadTimeDays ?? 1), 1);
+    if (!isSelectableDeliveryDate(desiredDeliveryDate, new Date(), lead)) {
+      return { error: "そのお届け希望日はお受けできません。選べる日からお選びください。" };
+    }
+  }
 
   const shop = await prisma.shop.findUnique({ where: { id: shopId } });
   if (!shop?.stripeAccountId || !shop.stripeChargesEnabled) {
@@ -151,11 +171,16 @@ export async function startCheckout(_prev: CartState, fd: FormData): Promise<Car
       payoutAmount: q.quote.payoutAmount,
       chargeAmount: q.quote.chargeAmount,
       ...ship,
+      desiredDeliveryDate,
+      desiredDeliverySlot,
+      receiptName,
       items: {
         create: q.lines.map((l) => ({
           offeringId: l.offeringId,
           titleSnapshot: l.title,
           priceSnapshot: l.unitPrice,
+          // ⚠️ 税率も注文時点のスナップショット。領収書はこれで出す。
+          taxRateSnapshot: l.taxRate,
           imageSnapshot: l.image,
           quantity: l.quantity,
           lineTotal: l.lineTotal,
@@ -165,9 +190,27 @@ export async function startCheckout(_prev: CartState, fd: FormData): Promise<Car
   });
 
   try {
+    // ⚠️ コンビニ・銀行振込は**延着通知型**。入金までは status=pending のまま在庫を押さえる。
+    //    履行は webhook の checkout.session.async_payment_succeeded で行う。
+    const methods: ("card" | "konbini" | "customer_balance")[] = ["card"];
+    if (shop.acceptKonbini) methods.push("konbini");
+    if (shop.acceptBankTransfer) methods.push("customer_balance");
+
     const session = await stripe.checkout.sessions.create({
       mode: "payment",
       currency: "jpy",
+      payment_method_types: methods,
+      ...(shop.acceptBankTransfer
+        ? {
+            payment_method_options: {
+              customer_balance: {
+                funding_type: "bank_transfer" as const,
+                bank_transfer: { type: "jp_bank_transfer" as const },
+              },
+            },
+            customer_creation: "always" as const,
+          }
+        : {}),
       // ⚠️ 明細は「商品」「送料」「購入手数料」を分けて見せる。
       //    購入手数料を黙って足すと、特商法の「商品代金以外の必要料金」に反する。
       line_items: [

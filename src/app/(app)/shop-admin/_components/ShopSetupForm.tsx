@@ -16,6 +16,8 @@
 import { useActionState, useState } from "react";
 import { saveShop, type ActionState } from "../actions";
 import { SELL_CATEGORIES, BUSINESS_STATUSES, ANNUAL_REVENUES } from "@/lib/shop-onboarding";
+import { DEFAULT_DELIVERY_SLOTS } from "@/lib/ec-core";
+import { CorporateLookup } from "./CorporateLookup";
 import { btn, input } from "@/lib/ui";
 
 type Props = {
@@ -25,6 +27,9 @@ type Props = {
     legalName: string; legalManager: string; legalPostalCode: string;
     legalAddress: string; legalPhone: string; legalEmail: string;
     legalReturnPolicy: string; liquorLicenseNo: string;
+    corporateNumber: string;
+    deliveryDateEnabled: boolean; deliveryTimeSlots: string[];
+    acceptKonbini: boolean; acceptBankTransfer: boolean;
   };
   suggest: { name: string; contactName: string; postalCode: string; address: string };
 };
@@ -34,6 +39,10 @@ export function ShopSetupForm({ initial, suggest }: Props) {
   const [step, setStep] = useState<1 | 2>(1);
   const [cats, setCats] = useState<string[]>(initial.sellCategories);
   const [agreed, setAgreed] = useState(false);
+  // ⚠️ 法人番号から流し込むので、特商法の3欄は制御する
+  const [legalName, setLegalName] = useState(initial.legalName || suggest.name);
+  const [legalPostalCode, setLegalPostalCode] = useState(initial.legalPostalCode || suggest.postalCode);
+  const [legalAddress, setLegalAddress] = useState(initial.legalAddress || suggest.address);
 
   const toggleCat = (k: string) =>
     setCats((c) => (c.includes(k) ? c.filter((x) => x !== k) : [...c, k]));
@@ -152,9 +161,19 @@ export function ShopSetupForm({ initial, suggest }: Props) {
             </p>
           </header>
 
+          <CorporateLookup
+            initialNumber={initial.corporateNumber}
+            defaultName={initial.legalName || suggest.name}
+            onPick={(c) => {
+              setLegalName(c.name);
+              if (c.postalCode) setLegalPostalCode(c.postalCode);
+              if (c.addressLine) setLegalAddress(c.addressLine);
+            }}
+          />
+
           <section className="space-y-5">
             <Field label="販売業者（法人名・屋号）" required why="登記されている名称、または屋号を書いてください。">
-              <input name="legalName" required defaultValue={initial.legalName || suggest.name} className={input()} />
+              <input name="legalName" required value={legalName} onChange={(e) => setLegalName(e.target.value)} className={input()} />
             </Field>
             <Field label="運営統括責任者" required why="お店の責任者のお名前です。">
               <input name="legalManager" required defaultValue={initial.legalManager || suggest.contactName}
@@ -162,11 +181,11 @@ export function ShopSetupForm({ initial, suggest }: Props) {
             </Field>
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-[180px_1fr]">
               <Field label="郵便番号">
-                <input name="legalPostalCode" defaultValue={initial.legalPostalCode || suggest.postalCode}
+                <input name="legalPostalCode" value={legalPostalCode} onChange={(e) => setLegalPostalCode(e.target.value)}
                   placeholder="509-4221" className={input()} />
               </Field>
               <Field label="所在地" required>
-                <input name="legalAddress" required defaultValue={initial.legalAddress || suggest.address}
+                <input name="legalAddress" required value={legalAddress} onChange={(e) => setLegalAddress(e.target.value)}
                   placeholder="岐阜県飛騨市古川町〇〇1-2-3" className={input()} />
               </Field>
             </div>
@@ -184,6 +203,48 @@ export function ShopSetupForm({ initial, suggest }: Props) {
                 placeholder="生鮮食品のため、お客様都合による返品はお受けできません。品質に不備があった場合は、到着後2日以内にご連絡ください。"
                 className={input()} />
             </Field>
+          </section>
+
+          <section className="space-y-4">
+            <H>お届け日時のご指定</H>
+            <Why>
+              生鮮品では、お客様が受け取れない日に届くのがいちばんの事故です。
+              受け取れる日を選んでもらえるようにしておくことを強くおすすめします。
+            </Why>
+            <label className="flex cursor-pointer items-start gap-3 rounded-[10px] border border-[var(--line)] bg-white p-3.5">
+              <input type="checkbox" name="deliveryDateEnabled" defaultChecked={initial.deliveryDateEnabled} className="mt-0.5 h-4 w-4" />
+              <span className="text-[13px] leading-6 text-[var(--ink-2)]">
+                お客様に<strong className="text-[var(--ink)]">お届け希望日</strong>を選んでもらう
+              </span>
+            </label>
+            <div>
+              <p className="mb-2 text-[12px] text-[var(--muted)]">選べる時間帯（チェックしたものだけ出ます）</p>
+              <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+                {DEFAULT_DELIVERY_SLOTS.map((slot) => (
+                  <label key={slot} className="flex items-center gap-1.5 text-[13px] text-[var(--ink-2)]">
+                    <input type="checkbox" name="deliveryTimeSlots" value={slot}
+                      defaultChecked={initial.deliveryTimeSlots.includes(slot)} className="h-3.5 w-3.5" />
+                    {slot}
+                  </label>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          <section className="space-y-4">
+            <H>カード以外のお支払い</H>
+            <Why>
+              入金までに日数がかかります。<strong>入金が確認できるまで在庫を押さえたまま待つ</strong>ことになるので、
+              必要なときだけ入れてください。バイヤー相手なら銀行振込があると喜ばれます。
+            </Why>
+            <label className="flex cursor-pointer items-start gap-3 rounded-[10px] border border-[var(--line)] bg-white p-3.5">
+              <input type="checkbox" name="acceptKonbini" defaultChecked={initial.acceptKonbini} className="mt-0.5 h-4 w-4" />
+              <span className="text-[13px] leading-6 text-[var(--ink-2)]">コンビニ払いを受ける</span>
+            </label>
+            <label className="flex cursor-pointer items-start gap-3 rounded-[10px] border border-[var(--line)] bg-white p-3.5">
+              <input type="checkbox" name="acceptBankTransfer" defaultChecked={initial.acceptBankTransfer} className="mt-0.5 h-4 w-4" />
+              <span className="text-[13px] leading-6 text-[var(--ink-2)]">銀行振込を受ける</span>
+            </label>
           </section>
 
           <section>

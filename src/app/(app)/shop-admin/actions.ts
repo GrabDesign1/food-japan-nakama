@@ -11,6 +11,9 @@ import { getOrCreateMemberForUser } from "@/lib/member";
 import { prisma } from "@/lib/db";
 import { normalizeSlug, validateSlug, canOpenShop } from "@/lib/shop";
 import { SELL_CATEGORY_KEYS, BUSINESS_STATUS_KEYS, ANNUAL_REVENUE_KEYS } from "@/lib/shop-onboarding";
+import { isValidCorporateNumber, normalizeCorporateNumber } from "@/lib/corporate-number";
+import { searchCorporateByName, isHoujinBangouConfigured, type CorporateCandidate } from "@/lib/houjin-bangou";
+import { DEFAULT_DELIVERY_SLOTS } from "@/lib/ec-core";
 import {
   createConnectAccount,
   createOnboardingLink,
@@ -52,6 +55,15 @@ export async function saveShop(_prev: ActionState, fd: FormData): Promise<Action
   const sellCategories = fd.getAll("sellCategories")
     .filter((v): v is string => typeof v === "string")
     .filter((v) => SELL_CATEGORY_KEYS.includes(v));
+  const corpRaw = normalizeCorporateNumber(s(fd.get("corporateNumber")));
+  const corporateNumber = corpRaw && isValidCorporateNumber(corpRaw) ? corpRaw : null;
+  if (corpRaw && !corporateNumber) {
+    return { error: "法人番号の検査用数字が合いません。13桁をご確認ください。" };
+  }
+  const deliverySlots = fd.getAll("deliveryTimeSlots")
+    .filter((v): v is string => typeof v === "string")
+    .filter((v) => (DEFAULT_DELIVERY_SLOTS as readonly string[]).includes(v));
+
   const businessStatusRaw = s(fd.get("businessStatus"));
   const annualRevenueRaw = s(fd.get("annualRevenue"));
 
@@ -72,6 +84,15 @@ export async function saveShop(_prev: ActionState, fd: FormData): Promise<Action
     legalEmail: s(fd.get("legalEmail")) || null,
     legalReturnPolicy: s(fd.get("legalReturnPolicy")) || null,
     liquorLicenseNo: s(fd.get("liquorLicenseNo")) || null,
+    // ⚠️ 法人番号は検査用数字が合うものだけ保存する。打ち間違いを入れない。
+    corporateNumber: corporateNumber,
+    corporateVerifiedAt: corporateNumber ? new Date() : null,
+    // ── お届け日時（生鮮は受け取れる日に送らないと事故になる）──
+    deliveryDateEnabled: s(fd.get("deliveryDateEnabled")) === "on",
+    deliveryTimeSlots: deliverySlots,
+    // ── 決済手段 ──
+    acceptKonbini: s(fd.get("acceptKonbini")) === "on",
+    acceptBankTransfer: s(fd.get("acceptBankTransfer")) === "on",
   };
 
   await prisma.shop.upsert({
@@ -179,4 +200,18 @@ export async function openStripeDashboard(): Promise<ActionState> {
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Stripeに接続できませんでした。" };
   }
+}
+
+
+/**
+ * 社名から国税庁の法人番号を引く（出店申請のステップ2で使う）。
+ * ⚠️ APIキーが未設定でも落とさない。候補0件を返して手入力に任せる。
+ */
+export async function lookupCorporate(
+  name: string
+): Promise<{ configured: boolean; candidates: CorporateCandidate[] }> {
+  const su = await getSessionUser();
+  if (!su) return { configured: false, candidates: [] };
+  if (!isHoujinBangouConfigured) return { configured: false, candidates: [] };
+  return { configured: true, candidates: await searchCorporateByName(name) };
 }

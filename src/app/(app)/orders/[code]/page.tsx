@@ -92,6 +92,25 @@ export default async function OrderDetailPage({
         ) : null}
       </section>
 
+      {/* ⚠️ 機能を作ったらUIに繋ぐ。領収書への導線が無いと作った意味がない。 */}
+      {o.status !== "pending" && o.status !== "cancelled" ? (
+        <p className="mt-6">
+          <Link
+            href={`/orders/${o.code}/receipt`}
+            className="inline-flex rounded-full border border-[var(--line)] px-4 py-2 text-[13px] text-[var(--ink-2)] hover:border-[var(--ink-2)]"
+          >
+            領収書を表示・印刷する
+          </Link>
+        </p>
+      ) : null}
+
+      {o.desiredDeliveryDate ? (
+        <p className="mt-4 text-[13px] text-[var(--ink-2)]">
+          お届け希望：{new Intl.DateTimeFormat("ja-JP", { dateStyle: "long", timeZone: "Asia/Tokyo" }).format(o.desiredDeliveryDate)}
+          {o.desiredDeliverySlot ? `／${o.desiredDeliverySlot}` : ""}
+        </p>
+      ) : null}
+
       <p className="mt-6 text-[12px] leading-6 text-[var(--muted)]">
         この商品の販売者は {o.shop.name} です。
         <Link href={`/shop/${o.shop.slug}/tokushoho`} className="ml-1 underline">特定商取引法に基づく表記</Link>

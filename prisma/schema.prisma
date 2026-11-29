@@ -1085,6 +1085,9 @@ model Offering {
   ecShippingType String? @map("ec_shipping_type") // normal / cool / frozen
   ecLeadTimeDays Int?    @map("ec_lead_time_days") // 発送までの日数
   ecMinQuantity  Int?    @map("ec_min_quantity") // 最小注文数（卸のロット）
+  /// 消費税率（%）。⚠️ **食品は軽減税率8%、酒類は10%。** 既定は8。
+  ///    適格請求書（インボイス）は税率ごとの内訳が要るので、ここが無いと領収書が出せない。
+  ecTaxRate      Int     @default(8) @map("ec_tax_rate")
   ecVariants     Json?   @map("ec_variants") // Phase2：規格・サイズ違い
 
   // ── 食品表示法（2026-11-29）。食品カテゴリでは入力必須にする ──
@@ -2126,6 +2129,26 @@ model Shop {
   /// 年間の売上規模（lt_10m / 10m_50m / 50m_100m / 100m_500m / gt_500m）
   annualRevenue  String?  @map("annual_revenue")
 
+  // ── 法人番号（2026-11-29。STORESの登録フォームを参考に）──
+  /// ⚠️ 国税庁の法人番号システムから引いた13桁。**本人確認の材料**として使う。
+  ///    チャージバックをNAKAMAが負うので、実在する法人かが上限判断に直結する。
+  /// ⚠️ インボイス登録番号は `T` ＋ この13桁。`Member.invoiceRegNo` と突合して
+  ///    食い違えば事務局に警告を出す（入力ミスとなりすましの両方を拾える）。
+  corporateNumber     String?   @map("corporate_number")
+  corporateVerifiedAt DateTime? @map("corporate_verified_at")
+
+  // ── お届け日時指定（2026-11-29）──
+  /// ⚠️ 生鮮食品では、受け取れない日に送られるのが最大の事故。既定で有効にする。
+  deliveryDateEnabled Boolean  @default(true) @map("delivery_date_enabled")
+  /// 選べる時間帯。空なら「指定なし」だけ。
+  deliveryTimeSlots   String[] @map("delivery_time_slots")
+
+  // ── 決済手段（2026-11-29）──
+  /// ⚠️ コンビニ・銀行振込は**入金まで日数がかかる**（延着通知型）。
+  ///    在庫を押さえたまま待つことになるので、出店者が選べるようにする。
+  acceptKonbini      Boolean @default(false) @map("accept_konbini")
+  acceptBankTransfer Boolean @default(false) @map("accept_bank_transfer")
+
   // ── 出店審査 ──
   reviewStatus    String    @default("draft") @map("review_status") // draft/pending/approved/rejected
   reviewedAt      DateTime? @map("reviewed_at")
@@ -2236,6 +2259,14 @@ model ShopOrder {
   shipPhone      String  @map("ship_phone")
   shipNote       String? @map("ship_note")
 
+  // ── お届け日時の希望（2026-11-29）。生鮮は受け取れる日に送らないと事故になる ──
+  desiredDeliveryDate DateTime? @map("desired_delivery_date")
+  desiredDeliverySlot String?   @map("desired_delivery_slot")
+
+  // ── 領収書（2026-11-29）。B2Bバイヤーは必ず要求する ──
+  receiptName     String?   @map("receipt_name")
+  receiptIssuedAt DateTime? @map("receipt_issued_at")
+
   // ── Stripe ──
   stripePaymentIntentId String?   @unique @map("stripe_payment_intent_id")
   stripeCheckoutId      String?   @unique @map("stripe_checkout_id")
@@ -2271,11 +2302,13 @@ model ShopOrderItem {
   orderId    String  @map("order_id")
   offeringId String? @map("offering_id") // 商品が削除されたら null
 
-  titleSnapshot String  @map("title_snapshot")
-  priceSnapshot Int     @map("price_snapshot")
-  imageSnapshot String? @map("image_snapshot")
-  quantity      Int
-  lineTotal     Int     @map("line_total")
+  titleSnapshot   String  @map("title_snapshot")
+  priceSnapshot   Int     @map("price_snapshot")
+  /// ⚠️ 税率も注文時点のスナップショット。あとで変えても確定した領収書は動かさない。
+  taxRateSnapshot Int     @default(8) @map("tax_rate_snapshot")
+  imageSnapshot   String? @map("image_snapshot")
+  quantity        Int
+  lineTotal       Int     @map("line_total")
 
   order ShopOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
 

@@ -38,6 +38,11 @@ export default async function ShopSetupPage() {
             legalEmail: shop?.legalEmail ?? "",
             legalReturnPolicy: shop?.legalReturnPolicy ?? "",
             liquorLicenseNo: shop?.liquorLicenseNo ?? "",
+            corporateNumber: shop?.corporateNumber ?? "",
+            deliveryDateEnabled: shop?.deliveryDateEnabled ?? true,
+            deliveryTimeSlots: shop?.deliveryTimeSlots ?? [],
+            acceptKonbini: shop?.acceptKonbini ?? false,
+            acceptBankTransfer: shop?.acceptBankTransfer ?? false,
           }}
           suggest={{
             name: me.name ?? "",

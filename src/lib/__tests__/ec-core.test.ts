@@ -159,3 +159,94 @@ describe("その他", () => {
     expect(formatRate(1250)).toBe("12.5%");
   });
 });
+
+// ── 適格請求書の税率内訳（2026-11-29）──
+import {
+  buildTaxBreakdown,
+  buildReceipt,
+  SERVICE_TAX_RATE,
+  earliestDeliveryDate,
+  isSelectableDeliveryDate,
+} from "../ec-core";
+
+describe("buildTaxBreakdown：税率ごとに分ける", () => {
+  it("食品8%と送料10%が混ざっても、税率ごとに分かれる", () => {
+    const b = buildTaxBreakdown([
+      { amount: 10_800, taxRate: 8 },
+      { amount: 1_100, taxRate: 10 },
+    ]);
+    expect(b).toHaveLength(2);
+    expect(b[0]).toEqual({ taxRate: 8, includingTax: 10_800, excludingTax: 10_000, tax: 800 });
+    expect(b[1]).toEqual({ taxRate: 10, includingTax: 1_100, excludingTax: 1_000, tax: 100 });
+  });
+
+  it("同じ税率はまとめてから1回だけ割り戻す（端数を積み上げない）", () => {
+    // 明細ごとに割り戻すと 92+92+92=276、まとめると 277 になるケース
+    const each = [{ amount: 100, taxRate: 8 }, { amount: 100, taxRate: 8 }, { amount: 100, taxRate: 8 }];
+    const b = buildTaxBreakdown(each);
+    expect(b).toHaveLength(1);
+    expect(b[0].includingTax).toBe(300);
+    expect(b[0].excludingTax).toBe(Math.floor((300 * 100) / 108));
+    expect(b[0].excludingTax + b[0].tax).toBe(300);
+  });
+
+  it("0円の行は無視する（送料無料のときに0%の行を作らない）", () => {
+    const b = buildTaxBreakdown([{ amount: 1_080, taxRate: 8 }, { amount: 0, taxRate: 10 }]);
+    expect(b).toHaveLength(1);
+  });
+
+  it("税抜＋消費税は必ず税込に戻る", () => {
+    for (const amt of [1, 7, 99, 1_234, 99_999, 1_000_000]) {
+      for (const rate of [8, 10]) {
+        const [b] = buildTaxBreakdown([{ amount: amt, taxRate: rate }]);
+        expect(b.excludingTax + b.tax).toBe(amt);
+      }
+    }
+  });
+});
+
+describe("buildReceipt", () => {
+  it("送料と購入手数料は10%で、商品の税率とは別に立つ", () => {
+    const r = buildReceipt({
+      items: [{ lineTotal: 10_800, taxRate: 8 }],
+      shippingFee: 800,
+      buyerFeeAmount: 500,
+    });
+    expect(SERVICE_TAX_RATE).toBe(10);
+    expect(r.buckets).toHaveLength(2);
+    expect(r.buckets.find((b) => b.taxRate === 8)?.includingTax).toBe(10_800);
+    expect(r.buckets.find((b) => b.taxRate === 10)?.includingTax).toBe(1_300); // 送料+手数料
+    expect(r.total).toBe(12_100);
+  });
+
+  it("酒類（10%）と食品（8%）が同じ注文に混ざっても分かれる", () => {
+    const r = buildReceipt({
+      items: [{ lineTotal: 5_400, taxRate: 8 }, { lineTotal: 3_300, taxRate: 10 }],
+      shippingFee: 0,
+      buyerFeeAmount: 0,
+    });
+    expect(r.buckets.map((b) => b.taxRate)).toEqual([8, 10]);
+    expect(r.total).toBe(8_700);
+  });
+});
+
+describe("お届け日時", () => {
+  const NOW = new Date("2026-12-01T10:00:00+09:00");
+
+  it("発送日数＋輸送1日より前は選べない", () => {
+    const e = earliestDeliveryDate(NOW, 3);
+    expect(isSelectableDeliveryDate(new Date("2026-12-04"), NOW, 3)).toBe(false);
+    expect(isSelectableDeliveryDate(e, NOW, 3)).toBe(true);
+  });
+
+  it("発送日数が未設定でも、翌々日より前は選べない（守れない約束をしない）", () => {
+    expect(isSelectableDeliveryDate(new Date("2026-12-01"), NOW, null)).toBe(false);
+    expect(isSelectableDeliveryDate(new Date("2026-12-02"), NOW, null)).toBe(false);
+    expect(isSelectableDeliveryDate(new Date("2026-12-03"), NOW, null)).toBe(true);
+  });
+
+  it("30日より先は選べない", () => {
+    expect(isSelectableDeliveryDate(new Date("2026-12-31"), NOW, 1)).toBe(true);
+    expect(isSelectableDeliveryDate(new Date("2027-02-01"), NOW, 1)).toBe(false);
+  });
+});

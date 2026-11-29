@@ -2122,6 +2122,53 @@ NAKAMAの `quoteCart` も frozen > cool > normal で一番高い区分に寄せ�
 3. **領収書の発行**（B2Bバイヤーの必須要件）
 4. コンビニ決済・銀行振込（B2Bは振込が主流）
 
+## EC 第2弾 ── 法人番号・お届け日時・領収書・コンビニ/振込（2026-11-29・**DB未適用**）
+
+ユーザー指示「上から全部作って」。STORES実査（§前項）で挙げた4つを上から実装した。
+
+### ① 法人番号の自動補完＋インボイス突合
+- `src/lib/corporate-number.ts`（**純粋ロジック**）＝検査用数字の照合・`T`＋13桁への変換・
+  インボイス登録番号との突合。テスト14件
+  - ⚠️ 検査用数字 ＝ 9 −（Σ Pn×Qn）mod 9（Pn＝基礎番号の下位からn桁目、Qnはn奇数1・偶数2）。
+    実在の `9010001091731`（グラブデザイン）で検算済み。**1桁の打ち間違いはこれで弾ける**
+- `src/lib/houjin-bangou.ts`＝国税庁 Web-API。社名→候補10件。
+  ⚠️ `HOUJIN_BANGOU_APP_ID` 未設定なら静かに0件を返す（**手入力で出店できる状態を保つ**）
+- 出店申請ステップ2に `CorporateLookup`。選ぶと法人名・郵便番号・所在地が流し込まれる
+- **`/admin/shops` の⓪欄に突合結果を出す。** 不一致＝別法人の番号か打ち間違い＝承認前に潰す
+  - ⚠️ 免税事業者は登録番号を持たない。**missing は異常ではない**（警告止まり）
+
+### ② お届け日時指定
+- `Shop.deliveryDateEnabled`（既定true）/ `deliveryTimeSlots`
+- `ShopOrder.desiredDeliveryDate` / `desiredDeliverySlot`
+- ⚠️ **選べる日はサーバーが決める**＝`earliestDeliveryDate` ＝ 発送までの日数 ＋ 輸送1日。
+  当日・翌日は選ばせない（守れない約束をしない）。最長30日先。checkoutでも再検証する
+- ⚠️ **出店者の注文カードに黄色で出す。** 発送時に見えないと意味がない
+
+### ③ 領収書（適格請求書）
+- `/orders/[code]/receipt`（印刷用）
+- ⚠️⚠️ **発行者は出店者。NAKAMAではない。** 間違えると買い手が仕入税額控除を受けられない
+- ⚠️ **登録番号は登記から引いた法人番号を正とする。** 手入力の `Member.invoiceRegNo` は使わない
+- ⚠️ 法人番号が無い出店者（免税事業者）は「領収書」として出し、**登録番号欄を出さない**。
+  嘘の番号を書かない
+- ⚠️ **食品8%・送料と購入手数料は10%**（`SERVICE_TAX_RATE`）。混ぜると領収書が無効
+- ⚠️ 割り戻しは**税率ごとの合計に対して1回だけ**。明細ごとに割ると端数が積み上がって1円ずれる
+- `Offering.ecTaxRate`（既定8）／`ShopOrderItem.taxRateSnapshot`（注文時点のスナップショット）
+
+### ④ コンビニ決済・銀行振込
+- `Shop.acceptKonbini` / `acceptBankTransfer`（既定オフ）
+- Checkout の `payment_method_types` に `konbini` / `customer_balance`(jp_bank_transfer) を足す
+- ⚠️ **延着通知型**。入金まで `status=pending` のまま**在庫を押さえて待つ**ことになる。
+  だから既定オフにして、出店者に選ばせる。履行は `async_payment_succeeded` で行う（実装済み）
+- ⚠️ Stripe側でコンビニ・銀行振込の**有効化申請**が要る
+
+### ⚠️ 残り
+- **`npx prisma migrate deploy` が未実行**。migration＝`ec_corporate_delivery_receipt`
+  （`offerings`/`shop_order_items`/`shop_orders`/`shops` に列追加のみ。**破壊的SQL 0件**）
+- `HOUJIN_BANGOU_APP_ID` の申請（国税庁・無料）
+- **5つ目の課題（STORES実査で判明）**＝STORESの送料は**「配送方法」を出店者が自由に作り、
+  商品を紐づける**モデル（ポスト便・宅配便・普通郵便…）。NAKAMAは `normal/cool/frozen` の
+  固定3種で窮屈。生産者は「クール便」「大口は路線便」等を自分で作りたいはず。要検討
+
 ## 本番反映の記録
 
 ⚠️ **push したら1行足すこと**（2026-11-28 ユーザー指示）。コミットしただけの状態と区別するため。

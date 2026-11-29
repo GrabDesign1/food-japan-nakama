@@ -8,6 +8,7 @@ import { getSessionUser, isAdminRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { listShopsForReview } from "@/lib/shop";
 import { getShopRisk } from "@/lib/shop";
+import { checkInvoiceAgainstCorporate } from "@/lib/corporate-number";
 import { aEyebrow, aH1, aNote } from "../_components/adminUi";
 import { AdminNav } from "../_components/AdminNav";
 import { ReviewCard } from "./_ReviewCard";
@@ -63,6 +64,9 @@ export default async function AdminShopsPage() {
                 stripeChargesEnabled: s.stripeChargesEnabled,
                 stripePayoutsEnabled: s.stripePayoutsEnabled,
                 feePlanId: s.feePlanId,
+                corporateNumber: s.corporateNumber,
+                // ⚠️ インボイス登録番号は T＋13桁の法人番号。登記と食い違えば警告を出す。
+                invoiceCheck: checkInvoiceAgainstCorporate(s.member.invoiceRegNo, s.corporateNumber),
                 sellCategories: s.sellCategories,
                 businessStatus: s.businessStatus,
                 annualRevenue: s.annualRevenue,

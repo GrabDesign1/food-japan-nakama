@@ -9,6 +9,7 @@ import { getOrCreateMemberForUser } from "@/lib/member";
 import { prisma } from "@/lib/db";
 import { listMyCarts, quoteCart } from "@/lib/cart";
 import { PREFECTURES } from "@/lib/member-taxonomy";
+import { earliestDeliveryDate, latestDeliveryDate, DEFAULT_DELIVERY_SLOTS } from "@/lib/ec-core";
 import { eyebrowCls, h1Cls } from "@/lib/ui";
 import { CheckoutForm } from "./_CheckoutForm";
 
@@ -41,6 +42,21 @@ export default async function CheckoutPage({
 
   const q = pref ? await quoteCart(me.id, shopId, pref) : null;
 
+  // ⚠️ 選べる日の範囲はサーバーが決める。守れない日を画面に出さない。
+  const ymd = (d: Date) =>
+    new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(d); // YYYY-MM-DD
+  const lead = view.lines.reduce((mx, l) => Math.max(mx, l.leadTimeDays ?? 1), 1);
+  const now = new Date();
+  const delivery = shop.deliveryDateEnabled
+    ? {
+        minDate: ymd(earliestDeliveryDate(now, lead)),
+        maxDate: ymd(latestDeliveryDate(now)),
+        slots: shop.deliveryTimeSlots.length > 0
+          ? shop.deliveryTimeSlots
+          : [...DEFAULT_DELIVERY_SLOTS],
+      }
+    : null;
+
   return (
     <div className="mx-auto max-w-[1000px] px-5 py-8">
       <p className={eyebrowCls}>
@@ -54,6 +70,7 @@ export default async function CheckoutPage({
           shopName={view.shop.name}
           prefectures={PREFECTURES}
           initialPrefecture={pref}
+          delivery={delivery}
           quoteError={q && !q.ok ? q.error : null}
           initialQuote={
             q && q.ok

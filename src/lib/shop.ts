@@ -88,7 +88,7 @@ export async function getShopDashboard(shopId: string) {
  *     （2026-08-11 の「DRAFT会員が事務局から永久に見えなくなった」事故の教訓）。 */
 export async function listShopsForReview() {
   return prisma.shop.findMany({
-    include: { member: { select: { id: true, name: true, prefecture: true, contactName: true } }, feePlan: true },
+    include: { member: { select: { id: true, name: true, prefecture: true, contactName: true, invoiceRegNo: true } }, feePlan: true },
     orderBy: [{ reviewStatus: "asc" }, { updatedAt: "desc" }],
   });
 }

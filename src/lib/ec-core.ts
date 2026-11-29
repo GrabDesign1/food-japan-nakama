@@ -242,3 +242,109 @@ export function missingFoodLabels(f: FoodLabel): string[] {
   ];
   return need.filter(([k]) => !f[k]?.trim()).map(([, label]) => label);
 }
+
+// ── 適格請求書（インボイス）の税率内訳（2026-11-29）─────────────
+// ⚠️ 適格請求書には「**税率ごとに区分した対価の額**」と「税率ごとの消費税額」が要る。
+//    食品は軽減税率8%、**送料と購入手数料は10%**（役務の提供）。混ぜると領収書が無効になる。
+// ⚠️ NAKAMAの価格はすべて税込。税込から割り戻して内訳を出す。
+
+/** 送料・手数料の税率（%）。食品ではないので標準税率。 */
+export const SERVICE_TAX_RATE = 10;
+
+export type TaxLine = { amount: number; taxRate: number };
+
+export type TaxBucket = {
+  taxRate: number;
+  /** 税込の合計 */
+  includingTax: number;
+  /** 税抜（割り戻し） */
+  excludingTax: number;
+  /** 消費税額 */
+  tax: number;
+};
+
+/**
+ * 税込金額の集まりを、税率ごとにまとめる。
+ * ⚠️ 割り戻しは**税率ごとの合計に対して一度だけ**行う。明細ごとに割り戻して足すと、
+ *    端数が積み上がって合計と1円ずれる（適格請求書では「税率ごとに1回」が原則）。
+ */
+export function buildTaxBreakdown(lines: TaxLine[]): TaxBucket[] {
+  const byRate = new Map<number, number>();
+  for (const l of lines) {
+    if (l.amount === 0) continue;
+    byRate.set(l.taxRate, (byRate.get(l.taxRate) ?? 0) + l.amount);
+  }
+  return [...byRate.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([taxRate, includingTax]) => {
+      const excludingTax = Math.floor((includingTax * 100) / (100 + taxRate));
+      return { taxRate, includingTax, excludingTax, tax: includingTax - excludingTax };
+    });
+}
+
+/** 領収書に出す金額一式。 */
+export type ReceiptAmounts = {
+  buckets: TaxBucket[];
+  total: number;
+  totalTax: number;
+};
+
+export function buildReceipt(params: {
+  items: { lineTotal: number; taxRate: number }[];
+  shippingFee: number;
+  buyerFeeAmount: number;
+}): ReceiptAmounts {
+  const lines: TaxLine[] = [
+    ...params.items.map((i) => ({ amount: i.lineTotal, taxRate: i.taxRate })),
+    { amount: params.shippingFee, taxRate: SERVICE_TAX_RATE },
+    { amount: params.buyerFeeAmount, taxRate: SERVICE_TAX_RATE },
+  ];
+  const buckets = buildTaxBreakdown(lines);
+  return {
+    buckets,
+    total: buckets.reduce((s, b) => s + b.includingTax, 0),
+    totalTax: buckets.reduce((s, b) => s + b.tax, 0),
+  };
+}
+
+// ── お届け日時（2026-11-29）─────────────────────────────
+// ⚠️ 生鮮食品では、受け取れない日に送るのが最大の事故。
+
+/** 選べる時間帯の既定（ヤマト運輸の区分に合わせてある）。 */
+export const DEFAULT_DELIVERY_SLOTS = [
+  "午前中",
+  "14:00-16:00",
+  "16:00-18:00",
+  "18:00-20:00",
+  "19:00-21:00",
+] as const;
+
+/**
+ * 指定できる最短の日。発送までの日数＋輸送1日を見る。
+ * ⚠️ 当日・翌日を選ばせてはいけない。守れない約束になる。
+ */
+export function earliestDeliveryDate(now: Date, leadTimeDays: number | null): Date {
+  const lead = Math.max(leadTimeDays ?? 1, 1);
+  const d = new Date(now);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() + lead + 1); // 発送までの日数 ＋ 輸送1日
+  return d;
+}
+
+/** 指定できる最長の日（既定は30日先まで）。 */
+export function latestDeliveryDate(now: Date, days = 30): Date {
+  const d = new Date(now);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() + days);
+  return d;
+}
+
+export function isSelectableDeliveryDate(
+  value: Date,
+  now: Date,
+  leadTimeDays: number | null
+): boolean {
+  const t = new Date(value);
+  t.setHours(0, 0, 0, 0);
+  return t >= earliestDeliveryDate(now, leadTimeDays) && t <= latestDeliveryDate(now);
+}
