@@ -18,19 +18,18 @@ export default async function ShopSetupPage() {
 
   return (
     <div className="mx-auto max-w-[760px] px-5 py-8">
-      <p className={eyebrowCls}>NAKAMA ストア</p>
-      <h1 className={`${h1Cls} mt-1`}>出店の申請</h1>
-      <p className="mt-3 text-[13px] leading-6 text-[var(--muted)]">
-        出店にお金はかかりません。月額も初期費用もありません。
-        <strong className="text-[var(--ink)]">売れたときだけ</strong>手数料をいただきます。
-      </p>
+      <p className={`${eyebrowCls} text-center`}>NAKAMA ストア</p>
+      <h1 className={`${h1Cls} mt-1 mb-8 text-center`}>出店の申請</h1>
 
-      <div className="mt-8">
+      <div>
         <ShopSetupForm
           initial={{
             name: shop?.name ?? "",
             slug: shop?.slug ?? "",
             description: shop?.description ?? "",
+            sellCategories: shop?.sellCategories ?? [],
+            businessStatus: shop?.businessStatus ?? "",
+            annualRevenue: shop?.annualRevenue ?? "",
             legalName: shop?.legalName ?? "",
             legalManager: shop?.legalManager ?? "",
             legalPostalCode: shop?.legalPostalCode ?? "",

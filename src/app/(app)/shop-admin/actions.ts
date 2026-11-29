@@ -10,6 +10,7 @@ import { getSessionUser } from "@/lib/auth";
 import { getOrCreateMemberForUser } from "@/lib/member";
 import { prisma } from "@/lib/db";
 import { normalizeSlug, validateSlug, canOpenShop } from "@/lib/shop";
+import { SELL_CATEGORY_KEYS, BUSINESS_STATUS_KEYS, ANNUAL_REVENUE_KEYS } from "@/lib/shop-onboarding";
 import {
   createConnectAccount,
   createOnboardingLink,
@@ -45,10 +46,22 @@ export async function saveShop(_prev: ActionState, fd: FormData): Promise<Action
   });
   if (taken) return { error: "このURLはすでに使われています。別の文字列にしてください。" };
 
+  // ⚠️ 事業の規模を聞くのは営業のためではなく**審査の材料**。
+  //    destination charge ではチャージバックをNAKAMAがかぶるので、
+  //    相手の実体が分からないまま1件あたりの上限を上げられない。
+  const sellCategories = fd.getAll("sellCategories")
+    .filter((v): v is string => typeof v === "string")
+    .filter((v) => SELL_CATEGORY_KEYS.includes(v));
+  const businessStatusRaw = s(fd.get("businessStatus"));
+  const annualRevenueRaw = s(fd.get("annualRevenue"));
+
   const data = {
     name,
     slug,
     description: s(fd.get("description")) || null,
+    sellCategories,
+    businessStatus: BUSINESS_STATUS_KEYS.includes(businessStatusRaw) ? businessStatusRaw : null,
+    annualRevenue: ANNUAL_REVENUE_KEYS.includes(annualRevenueRaw) ? annualRevenueRaw : null,
     // ── 特定商取引法に基づく表記 ──
     // ⚠️ 販売業者は出店者。既存の /tokushoho（NAKAMA自身のもの）とは別物。
     legalName: s(fd.get("legalName")) || null,

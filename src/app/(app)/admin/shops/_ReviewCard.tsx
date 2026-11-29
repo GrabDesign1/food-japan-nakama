@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { reviewShop, assignFeePlan, toggleShopOpen, setShopTrusted, type ReviewState } from "./actions";
 import { aBadge, aCard, aCardBody, aCardHead, aH2, aNote } from "../_components/adminUi";
+import { annualRevenueLabel, businessStatusLabel } from "@/lib/shop-onboarding";
 import { btn, input } from "@/lib/ui";
 
 type Plan = { id: string; code: string; name: string; buyerFeeRate: number; sellerFeeRate: number };
@@ -14,6 +15,7 @@ type ShopRow = {
   liquorLicenseNo: string | null;
   stripeAccountId: string | null; stripeChargesEnabled: boolean; stripePayoutsEnabled: boolean;
   feePlanId: string | null;
+  sellCategories: string[]; businessStatus: string | null; annualRevenue: string | null;
   payoutDelayDays: number; maxOrderAmount: number | null;
   trustedAt: string | null; trustedBy: string | null; riskReason: string;
   memberName: string; memberPrefecture: string | null; memberContact: string | null;
@@ -57,6 +59,15 @@ export function ReviewCard({ shop, plans }: { shop: ShopRow; plans: Plan[] }) {
           {shop.memberName}
           {shop.memberPrefecture ? `（${shop.memberPrefecture}）` : ""}
           {shop.memberContact ? `／担当：${shop.memberContact}` : ""}
+        </p>
+
+        {/* ⓪ 何を売るか・規模（審査の材料。2026-11-29） */}
+        <p className="mt-2 text-[12px] text-[var(--ink-2)]">
+          {shop.sellCategories.length > 0 ? shop.sellCategories.join("・") : "取扱カテゴリ未回答"}
+          {" ／ "}
+          {businessStatusLabel(shop.businessStatus)}
+          {" ／ 年商 "}
+          {annualRevenueLabel(shop.annualRevenue)}
         </p>
 
         {/* ① 特商法 */}

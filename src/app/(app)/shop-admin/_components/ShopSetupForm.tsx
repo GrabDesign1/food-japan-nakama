@@ -1,118 +1,271 @@
 "use client";
 
 // 出店申請フォーム。2026-11-29。
+// STORESの登録フォーム（dashboard.stores.app の business_information）を参考に、2段階にした。
+//
+// 真似したところ：
+//   ・上に「①基本情報 → ②事業情報」の進み具合を出す
+//   ・項目ごとに **見出し＋なぜ聞くかの一文**
+//   ・「あとから変更できます」で心理的なハードルを下げる
+//   ・プレースホルダに実例を入れる
+//   ・最後にまとめて1つの確認チェック
+//
 // ⚠️ 特商法の4項目（販売業者名・運営統括責任者・所在地・電話）は**法律で省略できない**。
-//    必須にして、空のまま審査へ出させない。
+//    必須にして、空のまま審査へ出させない（サーバー側でも弾いている）。
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { saveShop, type ActionState } from "../actions";
-import { btn, input, h2FormCls } from "@/lib/ui";
+import { SELL_CATEGORIES, BUSINESS_STATUSES, ANNUAL_REVENUES } from "@/lib/shop-onboarding";
+import { btn, input } from "@/lib/ui";
 
 type Props = {
   initial: {
     name: string; slug: string; description: string;
+    sellCategories: string[]; businessStatus: string; annualRevenue: string;
     legalName: string; legalManager: string; legalPostalCode: string;
     legalAddress: string; legalPhone: string; legalEmail: string;
     legalReturnPolicy: string; liquorLicenseNo: string;
   };
-  /** 会員プロフィールからの既定値（空欄のときだけ使う） */
   suggest: { name: string; contactName: string; postalCode: string; address: string };
 };
 
 export function ShopSetupForm({ initial, suggest }: Props) {
   const [state, action, pending] = useActionState<ActionState, FormData>(saveShop, {});
+  const [step, setStep] = useState<1 | 2>(1);
+  const [cats, setCats] = useState<string[]>(initial.sellCategories);
+  const [agreed, setAgreed] = useState(false);
+
+  const toggleCat = (k: string) =>
+    setCats((c) => (c.includes(k) ? c.filter((x) => x !== k) : [...c, k]));
 
   return (
-    <form action={action} className="space-y-8">
-      <section className="space-y-4">
-        <h2 className={h2FormCls}>お店のこと</h2>
+    <div>
+      <Progress step={step} />
 
-        <Field label="お店の名前" required hint="会社名と違う屋号でもかまいません。">
-          <input name="name" required defaultValue={initial.name || suggest.name} className={input()} />
-        </Field>
+      <form action={action} className="mt-8">
+        {/* 選択したカテゴリは、どちらのステップでも必ず送る */}
+        {cats.map((c) => <input key={c} type="hidden" name="sellCategories" value={c} />)}
 
-        <Field label="お店のURL" required hint="英小文字・数字・ハイフン。あとから変えると、配った住所が切れます。">
-          <div className="flex items-center gap-1">
-            <span className="shrink-0 text-[13px] text-[var(--muted)]">/shop/</span>
-            <input name="slug" required defaultValue={initial.slug} placeholder="hida-beef-farm" className={input()} />
+        {/* ───────── ステップ1：基本情報 ───────── */}
+        <div className={step === 1 ? "space-y-8" : "hidden"}>
+          <header>
+            <h2 className="font-serif text-[22px] leading-[30px] text-[var(--ink)]">準備をはじめましょう</h2>
+            <p className="mt-2 text-[13px] leading-6 text-[var(--muted)]">
+              まずは、お店のことを教えてください。
+              <strong className="text-[var(--ink)]">出店にお金はかかりません。</strong>
+              月額も初期費用もなく、売れたときだけ手数料をいただきます。
+            </p>
+          </header>
+
+          <section>
+            <H>何を売りますか</H>
+            <Why>複数選べます。あとから変更できます。</Why>
+            <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {SELL_CATEGORIES.map((c) => {
+                const on = cats.includes(c.key);
+                return (
+                  <button
+                    key={c.key} type="button" onClick={() => toggleCat(c.key)}
+                    aria-pressed={on}
+                    className={`rounded-[12px] border p-4 text-left transition ${
+                      on ? "border-[var(--ink)] bg-[var(--line-soft)]" : "border-[var(--line)] bg-white hover:border-[var(--ink-2)]"
+                    }`}
+                  >
+                    <span className="text-[20px]">{c.icon}</span>
+                    <span className="mt-1 block text-[13px] font-bold text-[var(--ink)]">{c.key}</span>
+                    <span className="mt-0.5 block text-[11px] leading-4 text-[var(--muted)]">{c.note}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className="space-y-5">
+            <Field label="お店の名前" required why="ブランド名・屋号でもかまいません。あとから変更できます。">
+              <input name="name" required defaultValue={initial.name || suggest.name}
+                placeholder="飛騨牛ファーム" className={input()} />
+            </Field>
+
+            <Field label="お店のURL" required why="お客様に配る住所になります。あとから変えると、配った住所が切れます。">
+              <div className="flex items-center gap-1">
+                <span className="shrink-0 text-[13px] text-[var(--muted)]">/shop/</span>
+                <input name="slug" required defaultValue={initial.slug}
+                  placeholder="hida-beef-farm" className={input()} />
+              </div>
+            </Field>
+
+            <Field label="お店の紹介" why="お客様が最初に読むところです。あとから書き足せます。">
+              <textarea name="description" rows={4} defaultValue={initial.description}
+                placeholder="岐阜県飛騨市で三代、黒毛和牛を育てています。" className={input()} />
+            </Field>
+          </section>
+
+          <section className="space-y-5">
+            <div>
+              <H>いま、販売していますか</H>
+              <Why>はじめての方には、事務局から準備のご案内をします。</Why>
+              <div className="mt-3 space-y-2">
+                {BUSINESS_STATUSES.map((b) => (
+                  <label key={b.key} className="flex cursor-pointer items-start gap-3 rounded-[10px] border border-[var(--line)] bg-white p-3.5 hover:border-[var(--ink-2)]">
+                    <input type="radio" name="businessStatus" value={b.key}
+                      defaultChecked={initial.businessStatus === b.key} className="mt-0.5 h-4 w-4" />
+                    <span>
+                      <span className="block text-[13px] font-bold text-[var(--ink)]">{b.label}</span>
+                      <span className="mt-0.5 block text-[12px] text-[var(--muted)]">{b.note}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <Field
+              label="年間の売上"
+              why="店頭・ネットを問わない、おおよその規模で結構です。1回のご注文の上限を決めるときの参考にします。"
+            >
+              <select name="annualRevenue" defaultValue={initial.annualRevenue} className={input()}>
+                <option value="">選んでください</option>
+                {ANNUAL_REVENUES.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
+              </select>
+            </Field>
+          </section>
+
+          <div className="flex items-center gap-3">
+            <button type="button" onClick={() => setStep(2)} className={btn("primary")}>
+              次へ進む
+            </button>
+            <button type="submit" disabled={pending} className="text-[13px] text-[var(--muted)] underline hover:text-[var(--ink-2)]">
+              {pending ? "保存しています…" : "いったん保存して終わる"}
+            </button>
           </div>
-        </Field>
-
-        <Field label="お店の紹介">
-          <textarea name="description" rows={4} defaultValue={initial.description} className={input()} />
-        </Field>
-      </section>
-
-      <section className="space-y-4">
-        <h2 className={h2FormCls}>特定商取引法に基づく表記</h2>
-        <p className="text-[12px] leading-5 text-[var(--muted)]">
-          ネットで物を売るときは、法律で表示が義務づけられています。
-          <strong className="text-[var(--ink)]">売り主はあなたであって、NAKAMAではありません。</strong>
-          氏名・住所・電話番号は省略できません。
-        </p>
-
-        <Field label="販売業者（法人名・屋号）" required>
-          <input name="legalName" required defaultValue={initial.legalName || suggest.name} className={input()} />
-        </Field>
-        <Field label="運営統括責任者" required>
-          <input name="legalManager" required defaultValue={initial.legalManager || suggest.contactName} className={input()} />
-        </Field>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-[160px_1fr]">
-          <Field label="郵便番号">
-            <input name="legalPostalCode" defaultValue={initial.legalPostalCode || suggest.postalCode} className={input()} />
-          </Field>
-          <Field label="所在地" required>
-            <input name="legalAddress" required defaultValue={initial.legalAddress || suggest.address} className={input()} />
-          </Field>
         </div>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="電話番号" required>
-            <input name="legalPhone" required defaultValue={initial.legalPhone} className={input()} />
-          </Field>
-          <Field label="連絡先メールアドレス">
-            <input name="legalEmail" type="email" defaultValue={initial.legalEmail} className={input()} />
-          </Field>
+
+        {/* ───────── ステップ2：事業情報 ───────── */}
+        <div className={step === 2 ? "space-y-8" : "hidden"}>
+          <header>
+            <h2 className="font-serif text-[22px] leading-[30px] text-[var(--ink)]">法律で必要なことを教えてください</h2>
+            <p className="mt-2 rounded-[10px] bg-[#fff9ec] px-4 py-3 text-[13px] leading-6 text-[#8a6100]">
+              ネットで物を売るときは、特定商取引法で表示が義務づけられています。
+              <strong>売り主はあなたであって、NAKAMAではありません。</strong>
+              氏名・住所・電話番号は省略できません。
+            </p>
+          </header>
+
+          <section className="space-y-5">
+            <Field label="販売業者（法人名・屋号）" required why="登記されている名称、または屋号を書いてください。">
+              <input name="legalName" required defaultValue={initial.legalName || suggest.name} className={input()} />
+            </Field>
+            <Field label="運営統括責任者" required why="お店の責任者のお名前です。">
+              <input name="legalManager" required defaultValue={initial.legalManager || suggest.contactName}
+                placeholder="梅原 卓也" className={input()} />
+            </Field>
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-[180px_1fr]">
+              <Field label="郵便番号">
+                <input name="legalPostalCode" defaultValue={initial.legalPostalCode || suggest.postalCode}
+                  placeholder="509-4221" className={input()} />
+              </Field>
+              <Field label="所在地" required>
+                <input name="legalAddress" required defaultValue={initial.legalAddress || suggest.address}
+                  placeholder="岐阜県飛騨市古川町〇〇1-2-3" className={input()} />
+              </Field>
+            </div>
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+              <Field label="電話番号" required why="ハイフンはあってもなくても構いません。">
+                <input name="legalPhone" required defaultValue={initial.legalPhone}
+                  placeholder="0577-00-0000" className={input()} />
+              </Field>
+              <Field label="連絡先メールアドレス" why="お客様からのお問い合わせ先になります。">
+                <input name="legalEmail" type="email" defaultValue={initial.legalEmail} className={input()} />
+              </Field>
+            </div>
+            <Field label="返品・交換について" why="食品は「お客様都合の返品不可」が一般的です。不良品のときの扱いまで書いてください。">
+              <textarea name="legalReturnPolicy" rows={3} defaultValue={initial.legalReturnPolicy}
+                placeholder="生鮮食品のため、お客様都合による返品はお受けできません。品質に不備があった場合は、到着後2日以内にご連絡ください。"
+                className={input()} />
+            </Field>
+          </section>
+
+          <section>
+            <H>お酒を売る場合だけ</H>
+            <Why>お酒をネットで売るには、通信販売酒類小売業免許が要ります。扱わないなら空欄で結構です。</Why>
+            <input name="liquorLicenseNo" defaultValue={initial.liquorLicenseNo}
+              placeholder="高山法第〇〇号" className={`${input()} mt-3`} />
+          </section>
+
+          <label className="flex cursor-pointer items-start gap-3 rounded-[12px] border border-[var(--line)] bg-white p-4">
+            <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-0.5 h-4 w-4" />
+            <span className="text-[13px] leading-6 text-[var(--ink-2)]">
+              上の内容に誤りがないこと、<strong className="text-[var(--ink)]">商品の売り主が自分であること</strong>、
+              売れたときに手数料がかかることを確認しました。
+            </span>
+          </label>
+
+          {state.error ? <p className="rounded-[10px] bg-[#fdecec] px-4 py-3 text-[13px] leading-5 text-[#b3261e]">{state.error}</p> : null}
+          {state.ok ? <p className="rounded-[10px] bg-[#edf7ee] px-4 py-3 text-[13px] leading-5 text-[var(--green-d)]">{state.ok}</p> : null}
+
+          <div className="flex items-center gap-3">
+            <button type="button" onClick={() => setStep(1)} className={btn("ghost")}>戻る</button>
+            <button type="submit" disabled={pending || !agreed} className={btn("primary")}>
+              {pending ? "保存しています…" : "確認して保存する"}
+            </button>
+          </div>
         </div>
-        <Field label="返品・交換について" hint="食品は「お客様都合の返品不可」が一般的です。不良品の扱いまで書いてください。">
-          <textarea name="legalReturnPolicy" rows={3} defaultValue={initial.legalReturnPolicy} className={input()} />
-        </Field>
-      </section>
+      </form>
 
-      <section className="space-y-4">
-        <h2 className={h2FormCls}>お酒を売る場合だけ</h2>
-        <Field
-          label="通信販売酒類小売業免許の番号"
-          hint="お酒をネットで売るには、この免許が要ります。お酒を扱わないなら空欄のままで結構です。"
-        >
-          <input name="liquorLicenseNo" defaultValue={initial.liquorLicenseNo} className={input()} />
-        </Field>
-      </section>
-
-      {state.error ? (
-        <p className="rounded-[10px] bg-[#fdecec] px-4 py-3 text-[13px] leading-5 text-[#b3261e]">{state.error}</p>
+      {step === 1 && state.error ? (
+        <p className="mt-4 rounded-[10px] bg-[#fdecec] px-4 py-3 text-[13px] leading-5 text-[#b3261e]">{state.error}</p>
       ) : null}
-      {state.ok ? (
-        <p className="rounded-[10px] bg-[#edf7ee] px-4 py-3 text-[13px] leading-5 text-[var(--green-d)]">{state.ok}</p>
+      {step === 1 && state.ok ? (
+        <p className="mt-4 rounded-[10px] bg-[#edf7ee] px-4 py-3 text-[13px] leading-5 text-[var(--green-d)]">{state.ok}</p>
       ) : null}
-
-      <button type="submit" disabled={pending} className={btn("primary")}>
-        {pending ? "保存しています…" : "保存する"}
-      </button>
-    </form>
+    </div>
   );
 }
 
+function Progress({ step }: { step: 1 | 2 }) {
+  const items = [
+    { n: 1, label: "基本情報" },
+    { n: 2, label: "事業情報" },
+  ];
+  return (
+    <ol className="flex items-center justify-center gap-4">
+      {items.map((it, i) => (
+        <li key={it.n} className="flex items-center gap-4">
+          <div className="flex flex-col items-center gap-1">
+            <span
+              className={`flex h-8 w-8 items-center justify-center rounded-full text-[13px] font-bold ${
+                step >= it.n ? "bg-[var(--ink)] text-white" : "bg-[var(--line-soft)] text-[var(--muted)]"
+              }`}
+            >
+              {it.n}
+            </span>
+            <span className={`text-[11px] ${step >= it.n ? "text-[var(--ink)]" : "text-[var(--muted)]"}`}>
+              {it.label}
+            </span>
+          </div>
+          {i < items.length - 1 ? <span className="h-px w-12 bg-[var(--line)]" aria-hidden /> : null}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function H({ children }: { children: React.ReactNode }) {
+  return <h3 className="text-[15px] font-bold text-[var(--ink)]">{children}</h3>;
+}
+function Why({ children }: { children: React.ReactNode }) {
+  return <p className="mt-0.5 text-[12px] leading-5 text-[var(--muted)]">{children}</p>;
+}
 function Field({
-  label, required, hint, children,
-}: { label: string; required?: boolean; hint?: string; children: React.ReactNode }) {
+  label, required, why, children,
+}: { label: string; required?: boolean; why?: string; children: React.ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-[13px] font-bold text-[var(--ink)]">
+      <span className="block text-[15px] font-bold text-[var(--ink)]">
         {label}
-        {required ? <span className="ml-1 text-[#b3261e]">必須</span> : null}
+        {required ? <span className="ml-2 text-[11px] text-[#b3261e]">必須</span> : null}
       </span>
+      {why ? <span className="mb-2 mt-0.5 block text-[12px] leading-5 text-[var(--muted)]">{why}</span> : <span className="mb-2 block" />}
       {children}
-      {hint ? <span className="mt-1 block text-[12px] leading-[17px] text-[var(--muted)]">{hint}</span> : null}
     </label>
   );
 }
