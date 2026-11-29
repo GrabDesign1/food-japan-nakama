@@ -86,7 +86,8 @@ git config core.hooksPath githooks
 
 | 件 | 状態 |
 |---|---|
-| メール配信 | **使える**（`/admin/mail`）。配信停止・List-Unsubscribe・セグメント・テスト送信・バウンス処理。⚠️ **`RESEND_WEBHOOK_SECRET` が未設定**＝バウンスを受け取れない。Resend に webhook を登録して鍵を入れるまで本配信しないこと（画面に赤い警告が出る） |
+| メール配信 | **使える**（`/admin/mail`）。配信停止・List-Unsubscribe・セグメント・テスト送信・バウンス処理。Resend の webhook は**登録済み**（bounced/complained・Enabled）。⚠️ **`RESEND_WEBHOOK_SECRET` が未設定**＝本番は `500 secret not configured`（フェイルクローズ）。鍵を入れるまでバウンスを受け取れない |
+| ⚠️ Vercel のプロジェクトの場所 | **不明**。`umetaku@grab-design.com` で見えるのは scope `food-japan`（プロジェクト0件）のみ。本番は Vercel 上（実測）なので**別アカウント**にある。環境変数を足すには、そのアカウントが要る |
 | `marche.food-japan-summit.jp` | 未着手。DNS（お名前.com）とVercelのドメイン追加が要る。どちらも要ログイン |
 | コンビニ・銀行振込 | コードは入っているが **Stripe側の有効化がまだ** |
 | EC専用のStripeアカウント | 「分ける」と決めたが `STRIPE_EC_SECRET_KEY` 未設定＝まだ相乗り |
