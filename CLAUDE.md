@@ -384,7 +384,7 @@ Favorite, Announcement, Banner, CuratedArticle(食の注目記事), **Consultati
 | 2026-11-30 | `8f9c59c` ほか | バウンス処理（`/api/resend/webhook`・Svix署名を自前検証・hard/迷惑報告は即停止・softは3回） | `20261130000000_mail_events`（適用済み・RLS実測） |
 | 2026-11-30 | `076f2db` | Resend に webhook を登録。バウンスを**送信元ドメインで絞る**（別プロジェクトの宛先をNAKAMAに取り込まない） | なし |
 | 2026-11-30 | `8841920` ほか | `RESEND_WEBHOOK_SECRET` を Vercel（onegaizar / food-japan-nakama）に設定し、反映のため再デプロイ | なし |
-| 2026-11-30 | `(このpush)` | ⚠️ 実物のバウンスで署名検証が落ちた（`signature mismatch`）。鍵の解釈を決め打ちせず候補を試すように修正 | なし |
+| 2026-11-30 | `88379f2` ほか | ⚠️ 実物のバウンスで署名検証が落ちた（`signature mismatch`）。鍵の解釈を決め打ちせず候補を試すように修正 | なし |
 
 ⚠️ **2026-11-29：この表に4回ぶん書き忘れていた**（ユーザー指摘「全然書き込んでないけど」「だから忘れてるんだよ」）。
    節ごとの追記はしていたが、**push の記録だけ抜けた**。push のたびにここへ1行、を機械的にやること。
