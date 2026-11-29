@@ -184,6 +184,18 @@ export async function startCheckout(_prev: CartState, fd: FormData): Promise<Car
         //    NAKAMAの口座を資金が通過しないので、資金移動業の論点を避けられる。
         application_fee_amount: q.quote.feeAmount,
         transfer_data: { destination: shop.stripeAccountId },
+
+        // ⚠️⚠️ **on_behalf_of を外さないこと。**
+        //   これを付けると「決済の主体（settlement merchant）」が出店者になり、
+        //   **買い手のカード明細に出店者の店名が出る**。外すとプラットフォーム側の
+        //   明細表記が使われる。このStripeアカウントは FireRocket / mind2d と同居していて
+        //   statement_descriptor が `FIREROCKET / ファイアーロケット` なので、
+        //   外すと「飛騨牛を買ったのに明細がFIREROCKET」になりチャージバックを招く。
+        //   決済ページのブランディングも出店者のものになる。
+        //   前提：出店者のConnectアカウントに card_payments capability があること
+        //   （createConnectAccount で requested 済み）。
+        on_behalf_of: shop.stripeAccountId,
+
         metadata: { nakama_order_code: code },
       },
       client_reference_id: code,

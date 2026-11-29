@@ -1898,14 +1898,28 @@ migration＝`20261129053505_ec_phase1`（**追加のみ。DROP/DELETE/TRUNCATE �
 | `/orders` → `/orders/[code]` | 購入履歴 |
 | `/admin/shops` | 事務局の出店審査（AdminNav に「出店審査」追加） |
 
-### ⚠️ Stripeアカウントの確認が未了（**次に必ず見ること**）
-MCPでつながっている `acct_1RGznuDgEoD6OzQj` は **FireRocket / mind2d.ai のアカウント**だった
-（商品一覧に mind2d / FireRocket のみ。NAKAMAのクレジット商品が1つも無い）。
-- `statement_descriptor` = **`FIREROCKET / ファイアーロケット`**
-- `specified_commercial_transactions_act_url` = `fire-rocket.net/business-contract`
-→ **このアカウントでECを動かすと、飛騨牛を買った人のカード明細に「FIREROCKET」と出る。**
-  チャージバックの温床。NAKAMAが使っている Stripe アカウント（鍵は `.env.local`）を特定し、
-  そちらで **Connect を有効化**＋`statement_descriptor` を NAKAMA 用にすること。
+### Stripeアカウント（2026-11-29 確認完了）
+`acct_1RGznuDgEoD6OzQj`（株式会社グラブデザイン）。**FireRocket・mind2d・NAKAMA が同居する1アカウント**。
+商品検索で `FOOD JAPAN NAKAMAビジネス会員` `FOOD JAPAN NAKAMA 紹介クレジット1クレジット`
+`FOOD JAPAN NAKAMA 注目表示` 等を確認（いずれも active:false ＝ Checkout の price_data で都度生成）。
+※一覧の先頭20件に出ないのは2026年5月作成で新しい順の下に沈むため。別アカウントではない。
+
+- Connect：プラットフォーム専用の `/v1/accounts` と `/v1/application_fees` が
+  エラーを返さず応答＝**Connectは有効**。接続済みアカウントは0件（これから）
+- `statement_descriptor` = **`FIREROCKET / ファイアーロケット`**、
+  `specified_commercial_transactions_act_url` = `fire-rocket.net/business-contract`
+
+#### ⚠️⚠️ `on_behalf_of` を外さないこと（`cart/actions.ts`）
+destination charge に `payment_intent_data.on_behalf_of = shop.stripeAccountId` を付けてある。
+Stripe公式：**on_behalf_of ありの destination charge は「接続アカウント（＝出店者）の
+statement descriptor」が買い手のカード明細に出る**。決済ページのブランディングも出店者のものになる。
+**外すとプラットフォーム側＝`FIREROCKET` が明細に出て、「飛騨牛を買ったのにFIREROCKET」になる。**
+チャージバックの温床なので、絶対に外さない。
+
+#### ⚠️ 既存のNAKAMA課金（会費・クレジット）の明細表記は `FIREROCKET` のまま
+これはECとは別の既存問題。会費¥22,000を払った会員のカード明細にも `FIREROCKET` と出ている。
+アカウント設定の `statement_descriptor` を変えると FireRocket・mind2d 側にも波及するため、
+**NAKAMA分だけ `statement_descriptor_suffix` を指定する**のが筋。未対応（ユーザー判断待ち）。
 
 ### 設計の肝（崩すと破綻する）
 1. **商品マスターを別に持たない。** 台帳（`Offering`）1行が商品。`ecEnabled` を立てるだけ。
