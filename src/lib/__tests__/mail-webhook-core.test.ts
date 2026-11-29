@@ -18,7 +18,7 @@ const base = { id: ID, timestamp: TS, body: BODY, secret: SECRET, nowSec: NOW };
 describe("Resend webhook の署名検証", () => {
   it("正しい署名は通る", () => {
     const sig = makeResendSignature(ID, TS, BODY, SECRET);
-    expect(verifyResendSignature({ ...base, signature: sig })).toEqual({ ok: true });
+    expect(verifyResendSignature({ ...base, signature: sig }).ok).toBe(true);
   });
 
   it("⚠️ 署名が無ければ拒否（誰でも任意の人を配信停止にできてしまう）", () => {
@@ -98,5 +98,37 @@ describe("soft バウンスの打ち切り", () => {
     expect(shouldSuppressSoft(2)).toBe(false);
     expect(shouldSuppressSoft(3)).toBe(true);
     expect(shouldSuppressSoft(4)).toBe(true);
+  });
+});
+
+describe("⚠️ 鍵の解釈ちがいに耐える（2026-11-30 の実障害）", () => {
+  const signWith = (key: Buffer) => {
+    const { createHmac } = require("node:crypto") as typeof import("node:crypto");
+    return `v1,${createHmac("sha256", key).update(`${ID}.${TS}.${BODY}`).digest("base64")}`;
+  };
+
+  it("base64デコードした鍵（Svixの標準）で通る", () => {
+    const key = Buffer.from(SECRET.replace(/^whsec_/, ""), "base64");
+    expect(verifyResendSignature({ ...base, signature: signWith(key) }).ok).toBe(true);
+  });
+
+  it("鍵を文字列のまま使う実装でも通る", () => {
+    const key = Buffer.from(SECRET.replace(/^whsec_/, ""), "utf8");
+    expect(verifyResendSignature({ ...base, signature: signWith(key) }).ok).toBe(true);
+  });
+
+  it("whsec_ を含めた文字列でも通る", () => {
+    expect(verifyResendSignature({ ...base, signature: signWith(Buffer.from(SECRET, "utf8")) }).ok).toBe(true);
+  });
+
+  it("⚠️ 候補を増やしても、まったく違う鍵は通らない", () => {
+    const other = Buffer.from("totally-different-secret", "utf8");
+    expect(verifyResendSignature({ ...base, signature: signWith(other) }).ok).toBe(false);
+  });
+
+  it("前後に空白が混ざった鍵でも通る（貼り付け事故）", () => {
+    const key = Buffer.from(SECRET.replace(/^whsec_/, ""), "base64");
+    const r = verifyResendSignature({ ...base, secret: `  ${SECRET}\n`, signature: signWith(key) });
+    expect(r.ok).toBe(true);
   });
 });

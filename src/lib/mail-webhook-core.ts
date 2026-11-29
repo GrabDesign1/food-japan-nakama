@@ -29,7 +29,10 @@ export type VerifyInput = {
   nowSec: number;
 };
 
-export type VerifyResult = { ok: true } | { ok: false; reason: string };
+export type VerifyResult =
+  /** keyForm＝どの鍵の解釈で通ったか（ログ用。分かったら候補を1つに絞る） */
+  | { ok: true; keyForm?: string }
+  | { ok: false; reason: string };
 
 export function verifyResendSignature(v: VerifyInput): VerifyResult {
   if (!v.secret) return { ok: false, reason: "secret not configured" };
@@ -39,24 +42,37 @@ export function verifyResendSignature(v: VerifyInput): VerifyResult {
   if (!Number.isFinite(ts)) return { ok: false, reason: "bad timestamp" };
   if (Math.abs(v.nowSec - ts) > WEBHOOK_TOLERANCE_SEC) return { ok: false, reason: "timestamp out of tolerance" };
 
-  let key: Buffer;
+  // ⚠️⚠️ **鍵の解釈を1つに決め打ちしない。** 2026-11-30、本物のバウンスで
+  //    `signature mismatch` が出た。Svix の標準は「`whsec_` を外して base64 デコード」だが、
+  //    貼り付け時に前後の空白が混じる・`whsec_` が付かない形で配られる、といった食い違いがある。
+  //    ⚠️ 候補を順に試すのは**安全**（どの解釈でも、正しい秘密を知らなければ署名は作れない）。
+  //    ⚠️ どれで通ったかをログに出す。分かったらここを1つに絞ること。
+  const raw = v.secret.trim();
+  const stripped = raw.replace(/^whsec_/i, "");
+  const candidates: { label: string; key: Buffer }[] = [];
   try {
-    key = Buffer.from(v.secret.replace(/^whsec_/, ""), "base64");
+    const b = Buffer.from(stripped, "base64");
+    if (b.length > 0) candidates.push({ label: "base64(whsec除去)", key: b });
   } catch {
-    return { ok: false, reason: "bad secret" };
+    /* 無視して次の候補へ */
   }
-  if (key.length === 0) return { ok: false, reason: "bad secret" };
+  candidates.push({ label: "そのまま(whsec除去)", key: Buffer.from(stripped, "utf8") });
+  candidates.push({ label: "そのまま(whsec込み)", key: Buffer.from(raw, "utf8") });
+  if (candidates.length === 0) return { ok: false, reason: "bad secret" };
 
-  const expected = createHmac("sha256", key)
-    .update(`${v.id}.${v.timestamp}.${v.body}`)
-    .digest("base64");
-
+  const signed = `${v.id}.${v.timestamp}.${v.body}`;
   // ⚠️ ヘッダには複数の署名が入りうる（鍵の入れ替え中）。1つでも合えば通す。
   const given = v.signature.split(" ").map((p) => p.split(",").pop() ?? "");
-  const exp = Buffer.from(expected, "utf8");
-  for (const g of given) {
-    const got = Buffer.from(g, "utf8");
-    if (got.length === exp.length && timingSafeEqual(got, exp)) return { ok: true };
+
+  for (const c of candidates) {
+    const expected = createHmac("sha256", c.key).update(signed).digest("base64");
+    const exp = Buffer.from(expected, "utf8");
+    for (const g of given) {
+      const got = Buffer.from(g, "utf8");
+      if (got.length === exp.length && timingSafeEqual(got, exp)) {
+        return { ok: true, keyForm: c.label };
+      }
+    }
   }
   return { ok: false, reason: "signature mismatch" };
 }

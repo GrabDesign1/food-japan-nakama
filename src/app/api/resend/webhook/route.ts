@@ -80,6 +80,10 @@ export async function POST(req: NextRequest) {
     secret,
     nowSec: Math.floor(Date.now() / 1000),
   });
+  if (v.ok && v.keyForm) {
+    // ⚠️ どの鍵の解釈で通ったかを残す。分かったら mail-webhook-core.ts の候補を1つに絞る。
+    console.log(`[resend webhook] 署名OK（鍵の形式: ${v.keyForm}）`);
+  }
   if (!v.ok) {
     console.error("[resend webhook] 拒否:", v.reason);
     // ⚠️ 鍵未設定は設定ミス（500）、それ以外は不正なリクエスト（400）として分ける。
