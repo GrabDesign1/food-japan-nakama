@@ -47,3 +47,4 @@ cat >&2 <<'MSG'
 
 MSG
 exit 1
+
