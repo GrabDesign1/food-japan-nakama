@@ -86,7 +86,7 @@ git config core.hooksPath githooks
 
 | 件 | 状態 |
 |---|---|
-| メール配信 | **使える**（`/admin/mail`）。配信停止リンク・List-Unsubscribe・セグメント・テスト送信。⚠️ **バウンス処理だけ未実装**＝届かなかったアドレスが溜まり続ける。本配信の前に作ること |
+| メール配信 | **使える**（`/admin/mail`）。配信停止・List-Unsubscribe・セグメント・テスト送信・バウンス処理。⚠️ **`RESEND_WEBHOOK_SECRET` が未設定**＝バウンスを受け取れない。Resend に webhook を登録して鍵を入れるまで本配信しないこと（画面に赤い警告が出る） |
 | `marche.food-japan-summit.jp` | 未着手。DNS（お名前.com）とVercelのドメイン追加が要る。どちらも要ログイン |
 | コンビニ・銀行振込 | コードは入っているが **Stripe側の有効化がまだ** |
 | EC専用のStripeアカウント | 「分ける」と決めたが `STRIPE_EC_SECRET_KEY` 未設定＝まだ相乗り |
@@ -373,6 +373,7 @@ Favorite, Announcement, Banner, CuratedArticle(食の注目記事), **Consultati
 | 2026-11-29 | `4e8cacf` | フックを有効化（`core.hooksPath=githooks`）し、実際に止まることを確認 | なし |
 | 2026-11-30 | `5b62b35` ほか | 会員メニューを BtoB販売／BtoC販売（仲間マルシェ）／買う に分割・ECのアイコン6つを追加 | なし |
 | 2026-11-30 | `c77636b` ほか | **メール配信**（配信停止リンク・List-Unsubscribe・セグメント・テスト送信・`/admin/mail`・`/unsubscribe`）。宛先に事前登録アドレスを追加して 11→216名に | `20261129220000_mail_suppression`（適用済み・RLS実測） |
+| 2026-11-30 | `(次のpush)` | バウンス処理（`/api/resend/webhook`・Svix署名を自前検証・hard/迷惑報告は即停止・softは3回） | `20261130000000_mail_events`（適用済み・RLS実測） |
 
 ⚠️ **2026-11-29：この表に4回ぶん書き忘れていた**（ユーザー指摘「全然書き込んでないけど」「だから忘れてるんだよ」）。
    節ごとの追記はしていたが、**push の記録だけ抜けた**。push のたびにここへ1行、を機械的にやること。

@@ -22,7 +22,7 @@ export default async function AdminMailPage() {
   if (!su) redirect("/login");
   if (!isAdminRole(su.app.role)) redirect("/dashboard");
 
-  const [counts, jobs, suppressions, suppressionCount] = await Promise.all([
+  const [counts, jobs, suppressions, suppressionCount, bounceByKind, webhookConfigured] = await Promise.all([
     countSegments(su.app.tenantId, "notice"),
     prisma.emailJob.findMany({
       where: { tenantId: su.app.tenantId },
@@ -31,7 +31,11 @@ export default async function AdminMailPage() {
     }),
     prisma.mailSuppression.findMany({ orderBy: { createdAt: "desc" }, take: 50 }),
     prisma.mailSuppression.count(),
+    // ⚠️ バウンスの件数は MailEvent を数えて出す（カウンタ列は持たない）
+    prisma.mailEvent.groupBy({ by: ["kind"], _count: true }),
+    Promise.resolve(Boolean(process.env.RESEND_WEBHOOK_SECRET)),
   ]);
+  const bounce = Object.fromEntries(bounceByKind.map((b) => [b.kind, b._count])) as Record<string, number>;
 
   return (
     <div className="mx-auto max-w-[1100px] px-5 py-6">
@@ -47,7 +51,25 @@ export default async function AdminMailPage() {
           </p>
           <p className={`${aNote} mt-1`}>
             いま配信停止：<strong className="text-[var(--ink)]">{suppressionCount}件</strong>
+            {bounce.hard || bounce.soft || bounce.complaint ? (
+              <>
+                {" "}／ 宛先不明 {bounce.hard ?? 0}・一時失敗 {bounce.soft ?? 0}・迷惑メール報告{" "}
+                {bounce.complaint ?? 0}
+              </>
+            ) : null}
           </p>
+          {/* ⚠️⚠️ **鍵が未設定だとバウンスを受け取れない。** 届かなかったアドレスに送り続けて
+              ドメイン評価が落ち、最後はログイン認証メールまで届かなくなる。必ず気づけるように出す。 */}
+          {!webhookConfigured ? (
+            <p className="mt-2 rounded-[8px] border border-[var(--red)] bg-[#FBF1EE] px-3 py-2 text-[12px] leading-6 text-[var(--red)]">
+              ⚠️ バウンスを受け取れていません（<code>RESEND_WEBHOOK_SECRET</code> が未設定）。
+              このまま一斉配信すると、届かないアドレスに送り続けてドメインの評価が落ちます。
+              Resend の Webhooks に{" "}
+              <code>https://nakama.food-japan-summit.jp/api/resend/webhook</code>{" "}
+              を登録し、<code>email.bounced</code> と <code>email.complained</code> を選んで、
+              出てきた署名シークレットを環境変数に入れてください。
+            </p>
+          ) : null}
         </div>
       </div>
 

@@ -340,6 +340,34 @@ model MailSuppression {
   @@map("mail_suppressions")
 }
 
+/// 【メール配信のイベント記録】2026-11-30。Resend の webhook を受けて1件ずつ残す。
+///
+/// ⚠️⚠️ **soft バウンスの回数は、この表を数えて出す。カウンタ列を持たない。**
+///    カウンタは数え損ね・重複で必ずずれる（クーポンで同じ失敗をした）。
+/// ⚠️ `providerId`（svix-id）で冪等化する。Resend は失敗時に同じイベントを再送してくるので、
+///    これが無いと1回のバウンスが3回に数えられて、生きている宛先を切ってしまう。
+model MailEvent {
+  id String @id @default(cuid())
+
+  /// svix-id。⚠️ 再送を弾くための一意キー。
+  providerId String @unique @map("provider_id")
+
+  /// email.bounced / email.complained / email.delivered …
+  type  String
+  /// ⚠️ 小文字に正規化して入れる。
+  email String
+
+  /// hard / soft / complaint / other（`classifyBounce` の結果）
+  kind   String
+  detail String?
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([email, kind])
+  @@index([createdAt])
+  @@map("mail_events")
+}
+
 model EmailJob {
   id              String    @id @default(cuid())
   tenantId        String    @map("tenant_id")
