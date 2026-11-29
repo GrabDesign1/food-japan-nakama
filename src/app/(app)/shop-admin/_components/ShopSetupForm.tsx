@@ -66,7 +66,9 @@ export function ShopSetupForm({ initial, suggest }: Props) {
                 return (
                   <button
                     key={c.key} type="button" onClick={() => toggleCat(c.key)}
+                    // ⚠️ 中身が span だけだと読み上げで「ボタン」としか聞こえない。名前を付ける。
                     aria-pressed={on}
+                    aria-label={`${c.key}（${c.note}）`}
                     className={`rounded-[12px] border p-4 text-left transition ${
                       on ? "border-[var(--ink)] bg-[var(--line-soft)]" : "border-[var(--line)] bg-white hover:border-[var(--ink-2)]"
                     }`}

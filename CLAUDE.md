@@ -1994,11 +1994,13 @@ tsc／eslint／`next build`／vitest 66件 すべて合格。
 - `/shop-admin`：**出店者に理由と外れる条件を出す**（黙って制限をかけない）
 - `/admin/shops`：④の欄に状態を出し、手動解除ボタン
 
+### 本番DBへの適用（2026-11-29 完了・ユーザーが自分で実行）
+`20261129071252_shop_risk_limits` と `20261129075537_shop_onboarding_fields` を適用済み。
+**実測確認**＝`information_schema.columns` で7列すべて存在、
+`max_order_amount` の default=300000 / `payout_delay_days` の default=14。
+既存データ無傷（店0・料率2・台帳3・会員220）。
+
 ### ⚠️ 残り
-- **`npx prisma migrate deploy` が未実行**（auto mode の分類器に拒否された。ユーザー承認が要る）
-  - migration＝`20261129071252_shop_risk_limits`
-  - 中身＝`shops` に4カラム追加のみ（`payout_delay_days` / `max_order_amount` /
-    `trusted_at` / `trusted_by`）。**DROP・DELETE・TRUNCATE はゼロ件を確認済み**
 - **Stripe Connect の有効化が未了。ウィザードの1問目で停止中（ユーザー判断待ち）。**
   （APIの `/v1/accounts` や `/v1/application_fees` は有効化前でもエラーを返さない。
   　これを根拠に「Connect有効」と判断したのは誤りだった）
@@ -2060,6 +2062,34 @@ NAKAMAビジネス会員の**継続課金・顧客・請求書が既存アカウ
    `expired` / `charge.refunded` / `charge.dispute.created`
 4. 新アカウントの `statement_descriptor` を NAKAMA 用にする
 5. ⚠️ **既存の `STRIPE_SECRET_KEY` は触らない**
+
+## 出店申請を STORES 式の2ステップにする（2026-11-29・本番DB適用済み／コード未デプロイ）
+
+ユーザー指示「真似して作って」＋ STORES の登録フォーム
+（`dashboard.stores.app/business_information/.../draft`）を実査。
+
+### 真似したところ
+- 上に **①基本情報 → ②事業情報** の進み具合
+- 項目ごとに **見出し＋なぜ聞くかの一文**
+- 「あとから変更できます」で心理的ハードルを下げる
+- プレースホルダに実例（飛騨牛ファーム / hida-beef-farm / 0577-00-0000）
+- 最後にまとめて1つの確認チェック
+- 「いったん保存して終わる」の逃げ道
+
+### 真似しなかったところ
+STORESの「利用予定サービス」「運用開始時期」「実店舗数」は落とした。NAKAMAの審査に効かない。
+
+### 足したもの（**営業のためではなく審査の材料**）
+`sell_categories` / `business_status` / `annual_revenue`。
+⚠️ destination charge ではチャージバックをNAKAMAがかぶるので、
+相手の実体が分からないまま1件あたりの上限（30万円）を上げられない。
+`/admin/shops` の審査カードにも出す。選択肢は `src/lib/shop-onboarding.ts` に集約（画面に直書きしない）。
+
+### 検証（ローカル実機）
+2ステップの遷移・タイルの複数選択・特商法欄への会員情報の自動流し込みを実表示で確認。
+**375 / 1000 / 1120 / 1200 / 1520px すべて横スクロールなし。**
+⚠️ カテゴリのタイルは中身が span だけで**読み上げ時に無名のボタン**になっていた
+（`read_page` で発覚）。`aria-label` を付けて修正済み。同じ作りのタイルを足すときは注意。
 
 ## 本番反映の記録
 
