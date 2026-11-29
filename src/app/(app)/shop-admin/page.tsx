@@ -7,6 +7,8 @@ import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { getOrCreateMemberForUser } from "@/lib/member";
 import { getMyShop, getShopDashboard, canOpenShop } from "@/lib/shop";
+import { getSellStatus, type SellStatus } from "@/lib/sell-status";
+import { SellNextStep } from "@/components/SellNextStep";
 import { prisma } from "@/lib/db";
 import { formatRate } from "@/lib/ec-core";
 import { resolveFeeRates } from "@/lib/ec";
@@ -25,7 +27,9 @@ export default async function ShopAdminPage() {
   const me = await getOrCreateMemberForUser(su);
   const shop = await getMyShop(me.id);
 
-  if (!shop) return <NotYet />;
+  // ⚠️ お店が無い人にも、台帳の登録状況に応じて「次の一歩」を出す。
+  //    「お店をつくる」だけ見せても、そのあと何があるか分からず止まる。
+  if (!shop) return <NotYet status={await getSellStatus(me.id)} />;
 
   const [dash, rates, ecItems, risk, discountCount] = await Promise.all([
     getShopDashboard(shop.id),
@@ -57,7 +61,7 @@ export default async function ShopAdminPage() {
         <section className="mt-6 rounded-[12px] border border-[var(--line)] bg-white p-5">
           <h2 className={h2Cls}>お店を開くまで</h2>
           <p className="mt-1 text-[12px] leading-5 text-[var(--muted)]">
-            出店にお金はかかりません。3つそろうと、お店が公開されます。
+            出店にお金はかかりません。上の3つがそろうとお店が公開され、商品を出すと並びます。
           </p>
           <ol className="mt-4 space-y-4">
             <Step
@@ -92,6 +96,22 @@ export default async function ShopAdminPage() {
                 <StripeButton kind="onboard" variant={shop.stripeAccountId ? "ghost" : "primary"} />
                 {shop.stripeAccountId ? <StripeButton kind="refresh" variant="ghost" /> : null}
               </div>
+            </Step>
+            {/* ⚠️⚠️ **ここを抜かしていた。** 3つ揃っても商品が0件なら、
+                お客様には空の棚が見える。「開く」と「並べる」は別の作業。 */}
+            <Step
+              n={4}
+              done={ecItems > 0}
+              title="商品を出す"
+              note={
+                ecItems > 0
+                  ? `${ecItems}点を出しています。`
+                  : "台帳の「売りたい」に値段と在庫を入れると、お店に並びます。入れ直しは要りません。"
+              }
+            >
+              <Link href="/ledger?mine=1" className={btn(ecItems > 0 ? "ghost" : "primary", "sm")}>
+                {ecItems > 0 ? "商品を見る" : "売りたいから商品にする"}
+              </Link>
             </Step>
           </ol>
           {!gate.ok ? (
@@ -165,7 +185,7 @@ export default async function ShopAdminPage() {
   );
 }
 
-function NotYet() {
+function NotYet({ status }: { status: SellStatus }) {
   return (
     <div className="mx-auto max-w-[680px] px-5 py-12 text-center">
       <p className={eyebrowCls}>NAKAMA ストア</p>
@@ -178,9 +198,9 @@ function NotYet() {
       <p className="mx-auto mt-3 max-w-[520px] text-[13px] leading-6 text-[var(--muted)]">
         台帳に載せている「売りたい」が、そのまま商品になります。入れ直しは要りません。
       </p>
-      <Link href="/shop-admin/setup" className={`${btn("primary")} mt-6 inline-flex`}>
-        お店をつくる（無料）
-      </Link>
+      <div className="mx-auto mt-6 max-w-[520px] text-left">
+        <SellNextStep status={status} />
+      </div>
     </div>
   );
 }

@@ -2,6 +2,8 @@ import { redirect, notFound } from "next/navigation";
 import Link from "next/link";
 import { getSessionUser, isSuperAdminRole } from "@/lib/auth";
 import { getOrCreateMemberForUser } from "@/lib/member";
+import { getSellStatus } from "@/lib/sell-status";
+import { SellNextStep } from "@/components/SellNextStep";
 import { prisma } from "@/lib/db";
 import { OfferingForm, type OfferingData } from "../../_components/OfferingForm";
 import { togglePublish, deleteOffering } from "../../actions";
@@ -29,6 +31,8 @@ export default async function OfferingEditPage({
   const su = await getSessionUser();
   if (!su) redirect("/login");
   const member = await getOrCreateMemberForUser(su);
+  // ⚠️ 「売りたい」の登録直後に、売れる状態までの残りを出すため
+  const sellStatus = await getSellStatus(member.id);
 
   const offering = await prisma.offering.findUnique({
     where: { id },
@@ -155,6 +159,13 @@ export default async function OfferingEditPage({
         <p className="rounded-[10px] border border-[var(--green)] bg-[var(--green-soft)] px-4 py-3 text-[13px] text-[var(--green-d)]">
           下書きを保存しました。写真を追加し、内容を確認できたら右上の「公開する」で掲載できます。
         </p>
+      ) : null}
+
+      {/* ⚠️⚠️ **登録した直後こそ、次の一歩を出す場所。** ここで何も言わないと
+          「登録して終わり」になる。実際に承認会員216名で登録3件だった（2026-11-29 実測）。
+          ⚠️ 「売りたい」のときだけ。「探している」は買う側なので出さない。 */}
+      {offering.direction === "GIVE" && sellStatus && sellStatus.step !== "done" ? (
+        <SellNextStep status={sellStatus} variant="compact" />
       ) : null}
       {sp.copied ? (
         <p className="rounded-[10px] border border-[var(--green)] bg-[var(--green-soft)] px-4 py-3 text-[13px] leading-6 text-[var(--green-d)]">

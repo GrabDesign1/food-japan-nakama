@@ -8,6 +8,8 @@ import { EmptyState } from "@/components/EmptyState";
 import { duplicateOffering } from "./actions";
 import { views24hMap } from "@/lib/offering-views";
 import { btn, eyebrowCls, h1Cls, h2Cls } from "@/lib/ui";
+import { getSellStatus } from "@/lib/sell-status";
+import { SellNextStep } from "@/components/SellNextStep";
 
 export default async function LedgerPage() {
   const su = await getSessionUser();
@@ -35,6 +37,11 @@ export default async function LedgerPage() {
   const receivedMap = new Map(
     receivedGroups.filter((g) => g.offeringId).map((g) => [g.offeringId as string, g._count._all])
   );
+  // ⚠️⚠️ **登録して終わりにさせない。** 台帳に「売りたい」を入れても、
+  //    ネットで売れる状態になるまでに何が要るかが画面に出ていなかった。
+  //    承認会員216名に対して登録3件（2026-11-29 実測）＝ここが詰まっている。
+  const sell = await getSellStatus(member.id);
+
   const withViews = offerings.map((o) => ({ ...o, views24h: viewMap.get(o.id) ?? 0 }));
   const gives = withViews.filter((o) => o.direction === "GIVE");
   const wants = withViews.filter((o) => o.direction === "WANT");
@@ -60,6 +67,9 @@ export default async function LedgerPage() {
           </Link>
         </div>
       </div>
+
+      {/* ⚠️ 「売りたい」の見出しの直前に置く。登録した人の目が次に向く場所。 */}
+      {gives.length > 0 && sell.step !== "done" ? <SellNextStep status={sell} variant="compact" /> : null}
 
       <Section title="売りたい（提供したい）" direction="GIVE" items={gives} receivedMap={receivedMap} />
       <Section title="探している（調達したい）" direction="WANT" items={wants} receivedMap={receivedMap} />

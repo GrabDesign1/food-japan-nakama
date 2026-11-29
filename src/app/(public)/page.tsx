@@ -317,7 +317,7 @@ export default async function MarchePage() {
             <Empty
               title="出店しているお店はまだありません。"
               body="生産者の方は無料で出店できます。月額はかからず、売れたときだけ手数料をいただきます。"
-              cta={{ href: "/business", label: "出店について見る" }}
+              cta={{ href: "/shop-admin", label: "出品をはじめる（無料）" }}
             />
           ) : (
             <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -362,17 +362,20 @@ export default async function MarchePage() {
             バイヤーには卸価格だけが見え、消費者には出ません。直売所や自社ECの価格は崩れません。
           </p>
           <div className="mt-5 flex flex-wrap gap-3">
+            {/* ⚠️⚠️ **出品への入口を、説明ページ経由にしない。** これまでは /business という
+                長いLPに飛ばすだけで、作業の画面に辿り着けなかった。
+                ここは**その場で始められる**ボタンにする（未ログインならログインを挟む）。 */}
             <Link
-              href="/business"
+              href="/shop-admin"
               className="inline-flex items-center rounded-full bg-[var(--md-sys-color-primary)] px-6 py-3 text-[14px] font-bold text-[var(--md-sys-color-on-primary)] hover:opacity-90"
             >
-              事業者の方へ
+              出品をはじめる（無料）
             </Link>
             <Link
-              href="/hanro"
+              href="/business"
               className="inline-flex items-center rounded-full border border-[var(--md-sys-color-outline)] px-6 py-3 text-[14px] text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)]"
             >
-              販路開拓の支援を見る
+              くわしく見る
             </Link>
           </div>
         </section>
