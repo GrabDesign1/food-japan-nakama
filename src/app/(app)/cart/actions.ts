@@ -10,7 +10,7 @@ import { revalidatePath } from "next/cache";
 import { getSessionUser } from "@/lib/auth";
 import { getOrCreateMemberForUser } from "@/lib/member";
 import { prisma } from "@/lib/db";
-import { stripe } from "@/lib/stripe";
+import { stripeEc as stripe } from "@/lib/stripe-ec";
 import { quoteCart } from "@/lib/cart";
 import { checkPurchasable, generateOrderCode } from "@/lib/ec-core";
 import { checkOrderAmountLimit } from "@/lib/shop-risk";

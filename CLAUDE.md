@@ -2019,6 +2019,48 @@ tsc／eslint／`next build`／vitest 66件 すべて合格。
   左の難点＝Express ダッシュボードは返金・異議対応が弱く、生産者が自力で捌けないため
   結局は事務局が手伝うことになる。買い手からNAKAMAが見えにくくもなる。
 
+## EC を専用の Stripe アカウントに分ける（2026-11-29・**鍵は未設定＝まだ相乗り中**）
+
+ユーザー決定：資金フローは **「購入者がNAKAMAから購入する」（destination charge）**。
+そのうえで **ECは別のStripeアカウントに分ける**。
+
+### なぜ分けるか
+Stripe公式：
+> When your platform is the merchant of record, card networks such as Visa and Mastercard
+> **monitor your dispute rates**. If you exceed their thresholds, you could enter monitoring
+> programs that might impose fines.
+
+destination charge では NAKAMA が merchant of record になる。
+既存の `acct_1RGznuDgEoD6OzQj` は **FireRocket・mind2d・NAKAMA の3事業が同居**しているので、
+**食品ECの出店者が1社やらかすと、FireRocket と mind2d.ai の決済まで巻き添えになる**
+（不審請求率 0.75% 超で監視プログラム入り）。あわせて明細表記 `FIREROCKET` の問題も解消する。
+
+### ⚠️ 既存の `STRIPE_SECRET_KEY` を差し替えてはいけない
+NAKAMAビジネス会員の**継続課金・顧客・請求書が既存アカウントに生きている**。
+差し替えると会費の引き落としが止まる。
+→ **ECだけ別鍵**にし、会費・クレジットは `@/lib/stripe` のまま動かす。
+
+### 作り
+| | |
+|---|---|
+| `src/lib/stripe-ec.ts` | EC専用クライアント。`STRIPE_EC_SECRET_KEY` を読む。**未設定なら既存の鍵へフォールバック**（移行期間も動く）。`isEcStripeSeparated` で分離済みか判定 |
+| `stripe-connect.ts` / `cart/actions.ts` / `shop.ts` | すべて `stripeEc` を使う |
+| `/api/stripe/ec-webhook` | **EC専用のWebhook**。`STRIPE_EC_WEBHOOK_SECRET`。決済完了・期限切れ・返金・チャージバックを処理 |
+| `/api/stripe/webhook`（既存） | EC のイベントは **`isEcStripeSeparated` が true になったら素通り**させる。移行期間だけ拾う |
+
+`markShopOrderRefunded()` を追加。返金・チャージバックで `status=refunded` にする。
+→ shop-risk の信用判定が自動で厳しくなる（返金が1件でもある店は制限が外れない）。
+
+### ⚠️ 切り替え手順（アカウントができたら）
+1. 新アカウントで **Connect を有効化**（資金フロー＝「購入者がお客様から購入する」）
+2. `.env.production` に `STRIPE_EC_SECRET_KEY` を入れる
+3. 新アカウントのWebhookに `https://<本番>/api/stripe/ec-webhook` を登録し、
+   `STRIPE_EC_WEBHOOK_SECRET` を入れる。送るイベント＝
+   `checkout.session.completed` / `async_payment_succeeded` / `async_payment_failed` /
+   `expired` / `charge.refunded` / `charge.dispute.created`
+4. 新アカウントの `statement_descriptor` を NAKAMA 用にする
+5. ⚠️ **既存の `STRIPE_SECRET_KEY` は触らない**
+
 ## 本番反映の記録
 
 ⚠️ **push したら1行足すこと**（2026-11-28 ユーザー指示）。コミットしただけの状態と区別するため。

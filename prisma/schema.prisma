@@ -2115,6 +2115,17 @@ model Shop {
   legalEmail        String? @map("legal_email")
   legalReturnPolicy String? @map("legal_return_policy")
 
+  // ── 出店申請で聞くこと（2026-11-29。STORESの登録フォームを参考に）──
+  /// ⚠️ 事業の規模を聞くのは営業のためではなく、**審査の材料**。
+  ///    destination charge ではチャージバックをNAKAMAがかぶるので、
+  ///    相手の実体が分からないまま上限を上げられない。
+  /// 何を売るか（台帳のカテゴリから複数）
+  sellCategories String[] @map("sell_categories")
+  /// すでに販売しているか（selling / not_yet）
+  businessStatus String?  @map("business_status")
+  /// 年間の売上規模（lt_10m / 10m_50m / 50m_100m / 100m_500m / gt_500m）
+  annualRevenue  String?  @map("annual_revenue")
+
   // ── 出店審査 ──
   reviewStatus    String    @default("draft") @map("review_status") // draft/pending/approved/rejected
   reviewedAt      DateTime? @map("reviewed_at")

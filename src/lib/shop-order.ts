@@ -100,3 +100,34 @@ export async function cancelPendingShopOrder(code: string, reason: string): Prom
     data: { status: "cancelled", cancelledAt: new Date(), cancelReason: reason },
   });
 }
+
+/**
+ * 返金・チャージバックを受けて注文を閉じる。
+ * ⚠️ destination charge では、返金も不審請求も**NAKAMAの残高から引かれる**。
+ *    出店者の残高からは transfer reversal で別途回収する（いまは手動。/admin/shop-orders）。
+ * ⚠️ ここで status を refunded にしておくと、shop-risk の信用判定が自動で厳しくなる
+ *    （返金が1件でもある店は、条件を満たしても制限が外れない）。
+ */
+export async function markShopOrderRefunded(
+  paymentIntentId: string,
+  kind: "refund" | "dispute",
+  refundedAmount: number | null
+): Promise<void> {
+  const order = await prisma.shopOrder.findUnique({ where: { stripePaymentIntentId: paymentIntentId } });
+  if (!order) return;
+  if (order.status === "refunded") return;
+
+  await prisma.shopOrder.update({
+    where: { id: order.id },
+    data: {
+      status: "refunded",
+      refundedAmount,
+      cancelledAt: new Date(),
+      cancelReason: kind === "refund" ? "返金" : "不審請求（チャージバック）",
+    },
+  });
+  console.warn(
+    `[shop-order] ${order.code} が${kind === "refund" ? "返金" : "チャージバック"}になりました。` +
+      `NAKAMAの残高から引かれます。出店者からの回収（transfer reversal）を検討してください。`
+  );
+}

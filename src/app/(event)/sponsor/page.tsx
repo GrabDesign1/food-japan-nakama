@@ -6,6 +6,7 @@ import {
   SUMMIT_TITLE, VENUES,
   COMMON_VALUE_CARDS, COMMON_VALUE_NOTE,
 } from "@/lib/sponsor";
+import { summitOffers, summitPerformers } from "@/lib/summit-event";
 import { JsonLd } from "@/app/(public)/_components/JsonLd";
 import s from "./sponsor-teaser.module.css";
 
@@ -72,9 +73,14 @@ const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://nakama.food-japan-su
  *
  * ⚠️ 日付は**日付だけ**にしている＝資料に「時間調整中」と明記されており、
  *    時刻まで書くと確定情報として扱われるため。時刻が固まったら +09:00 付きで足す。
- * ⚠️ **`offers` は入れない**＝schema.org の Event.offers は「来場チケットの販売」を指す。
- *    協賛プランをここに入れると、検索結果に入場券のように出て誤解を生む。
- *    協賛プランの内容と価格は `public/llms.txt` に文章で置いてある（AI検索向けの経路）。
+ * ⚠️ **`offers` に入れるのは「来場チケット」だけ。協賛プランは絶対に入れない**
+ *    ＝schema.org の Event.offers は「来場チケットの販売」を指す。協賛プランを入れると
+ *    検索結果に入場券のように出て誤解を生む。協賛プランの内容と価格は
+ *    `public/llms.txt` に文章で置いてある（AI検索向けの経路）。
+ *    2026-08-19 時点では公式サイトに販売中の来場チケットが無かったため `offers` ごと省いていたが、
+ *    2026-10-11 に Search Console が「項目『offers』『performer』がありません」（重大ではない推奨項目）
+ *    を2件出したため、公式サイトで実際に販売中のチケットと公表済み登壇者で埋めた。
+ *    **データは `src/lib/summit-event.ts`**（出典URL・税込・早割の持ち方の注意はそちらに書いてある）。
  * ⚠️ 会場・日程・主催は `sponsor.ts` の VENUES / HOST から作る（画面と食い違わせない）。
  * ⚠️ 名古屋の会場は資料上「（予定）」なので、その但し書きごと入れている。
  */
@@ -103,6 +109,10 @@ const EVENTS_JSONLD = [
       "生産者、食品メーカー、流通・小売、飲食、行政などが集まる食の事業者サミット。登壇、試食・試飲、展示、ネットワーキングを通じて商談と共創を進める。協賛企業を募集中。",
     image: [`${APP_URL}/sponsor/og-sponsor.jpg`],
     url: `${APP_URL}/sponsor`,
+    // 来場チケット（公式サイトで販売中）。協賛プランではない。
+    offers: summitOffers("miyazaki"),
+    // 公表済みの登壇者。公式サイトの登壇者一覧が変わったらデータ側を直す。
+    performer: summitPerformers("miyazaki"),
   },
   {
     "@context": "https://schema.org",
@@ -128,6 +138,10 @@ const EVENTS_JSONLD = [
       "食の事業者サミットの名古屋開催。TechGALA と連携し、登壇、試食・試飲、展示、商談の機会を提供する。協賛企業を募集中。",
     image: [`${APP_URL}/sponsor/og-sponsor.jpg`],
     url: `${APP_URL}/sponsor`,
+    // 来場チケット（公式サイトで販売中）。協賛プランではない。
+    offers: summitOffers("nagoya"),
+    // 公表済みの登壇者。公式サイトの登壇者一覧が変わったらデータ側を直す。
+    performer: summitPerformers("nagoya"),
   },
 ];
 

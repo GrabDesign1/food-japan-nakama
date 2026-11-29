@@ -9,6 +9,7 @@ import { prisma } from "@/lib/db";
 import { fulfillPaidOrder, revokeRefundedOrder } from "@/lib/billing";
 import { grantMonthlyMemberCredits } from "@/lib/contact-credits";
 import { fulfillShopOrder, cancelPendingShopOrder } from "@/lib/shop-order";
+import { isEcStripeSeparated } from "@/lib/stripe-ec";
 
 export async function POST(req: NextRequest) {
   const sig = req.headers.get("stripe-signature");
@@ -57,9 +58,13 @@ export async function POST(req: NextRequest) {
         // 非同期決済（コンビニ等）を有効化した場合、入金前に有効化しない
         if (session.payment_status !== "paid") break;
 
-        // EC注文（2026-11-29）。出店者への送金はStripeがやる（destination charge）。
-        // ここでやるのは「支払額の突合・在庫の減算・カートの掃除・通知」だけ。
+        // EC注文（2026-11-29）。
+        // ⚠️ 本来の担当は /api/stripe/ec-webhook（EC専用アカウント）。
+        //    ここが拾うのは **アカウントを分け終わるまでの移行期間だけ**。
+        //    STRIPE_EC_SECRET_KEY が入ったら、EC のイベントはこちらに来ないので無視する
+        //    （来ても二重処理しないよう、明示的に素通りさせる）。
         const shopOrderCode = session.metadata?.nakama_order_code;
+        if (shopOrderCode && isEcStripeSeparated) break;
         if (shopOrderCode) {
           await fulfillShopOrder(shopOrderCode, {
             paymentIntentId: idOf(session.payment_intent as string | { id: string } | null),
@@ -97,8 +102,9 @@ export async function POST(req: NextRequest) {
       case "checkout.session.async_payment_failed":
       case "checkout.session.expired": {
         const session = event.data.object as Stripe.Checkout.Session;
-        // EC注文（2026-11-29）。在庫は決済完了まで減らしていないので、戻す処理は要らない。
+        // EC注文（2026-11-29）。移行期間だけここが拾う（上と同じ理由）。
         const shopOrderCode = session.metadata?.nakama_order_code;
+        if (shopOrderCode && isEcStripeSeparated) break;
         if (shopOrderCode) {
           await cancelPendingShopOrder(
             shopOrderCode,

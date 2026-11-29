@@ -4,7 +4,7 @@
 // ⚠️ ここに「出店料」「月額」の概念を持ち込まないこと。約束が崩れる。
 
 import { prisma } from "@/lib/db";
-import { stripe } from "@/lib/stripe";
+import { stripeEc as stripe } from "@/lib/stripe-ec";
 import { evaluateTrust, type TrustResult } from "@/lib/shop-risk";
 import type { Shop } from "@/generated/prisma/client";
 

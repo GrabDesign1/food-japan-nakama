@@ -10,7 +10,7 @@
 // ⚠️ Stripeの決済手数料（約3.6%）はプラットフォーム負担が既定。
 //    20%のうち実入りは約16.4%。GMVが伸びたら個別料率を交渉すること。
 
-import { stripe } from "@/lib/stripe";
+import { stripeEc as stripe } from "@/lib/stripe-ec";
 import { prisma } from "@/lib/db";
 import { NEW_SHOP_PAYOUT_DELAY_DAYS } from "@/lib/shop-risk";
 
