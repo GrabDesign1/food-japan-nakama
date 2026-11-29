@@ -10,6 +10,7 @@ import { requireAdmin, isSuperAdminRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { writeAudit } from "@/lib/audit";
 import { sendAdminMessageEmail } from "@/lib/email";
+import { removeSuppressed } from "@/lib/mail-unsub";
 import { runEmailJob, type JobTarget } from "@/lib/email-job";
 import type { Prisma } from "@/generated/prisma/client";
 import {
@@ -262,12 +263,21 @@ export async function sendBulkEmail(
     }
   }
 
-  if (targets.length === 0) {
+  // ⚠️⚠️ **配信停止リストを必ず通す。** ここを抜くと、止めてと言われたのに届く。
+  //    それが迷惑メール報告の最大の原因で、報告が増えるとドメイン評価が落ち、
+  //    ログイン認証メールまで届かなくなる。種別（利用案内／広告）を問わず除く。
+  const filtered = await removeSuppressed(targets);
+  const suppressed = filtered.removed;
+  const finalTargets = filtered.ok;
+
+  if (finalTargets.length === 0) {
     return {
       error:
-        kind === "ad"
-          ? "選んだ会員に、案内メールへ同意した宛先がありません。手続きの連絡として送るか、宛先を選び直してください。"
-          : "送信できる宛先がありません。",
+        suppressed > 0
+          ? `選んだ宛先はすべて配信停止です（${suppressed}件）。`
+          : kind === "ad"
+            ? "選んだ会員に、案内メールへ同意した宛先がありません。手続きの連絡として送るか、宛先を選び直してください。"
+            : "送信できる宛先がありません。",
     };
   }
 
@@ -280,15 +290,16 @@ export async function sendBulkEmail(
       kind,
       subject,
       body,
-      targets: targets as unknown as Prisma.InputJsonValue,
+      targets: finalTargets as unknown as Prisma.InputJsonValue,
       skippedCount: skipped,
+      suppressedCount: suppressed,
     },
     select: { id: true },
   });
 
   await writeAudit(su, "member.bulk_email_send", {
     targetType: "member",
-    detail: `${kind === "ad" ? "広告あり" : "利用案内"} / 宛先${targets.length}件 / 対象外${skipped}件 / 件名=${subject.slice(0, 60)}`,
+    detail: `${kind === "ad" ? "広告あり" : "利用案内"} / 宛先${finalTargets.length}件 / 対象外${skipped}件 / 配信停止${suppressed}件 / 件名=${subject.slice(0, 60)}`,
   });
 
   // 応答を返したあとに送信を進める（画面は待たせない）
@@ -298,12 +309,13 @@ export async function sendBulkEmail(
   return {
     ok: true,
     message:
-      `${targets.length}件へ送信を開始しました。` +
+      `${finalTargets.length}件へ送信を開始しました。` +
       (skipped > 0
         ? kind === "ad"
           ? `（${skipped}件は案内メール未同意または停止中のため送りません）`
           : `（${skipped}件は停止中のため送りません）`
         : "") +
+      (suppressed > 0 ? `（${suppressed}件は配信停止のため送りません）` : "") +
       "送信が終わると、各会員の対応履歴に記録されます。",
   };
 }

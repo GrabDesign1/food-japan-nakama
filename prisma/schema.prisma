@@ -319,6 +319,27 @@ model MemberNote {
 /// 画面は投入したらすぐ返し、実際の送信は応答後（after）に進める。
 /// 途中で処理が止まっても、日次バッチが `status = "running"` の続きから再開できるように
 /// 宛先の一覧と「何件目まで送ったか」を保存する（sentCount＝送信済みの件数＝再開位置）。
+/// 【配信停止・恒久ブロック】2026-11-29。全キャンペーン横断で効く。
+///
+/// ⚠️⚠️ **ここに載っているアドレスへは、二度と送らない。** 種別（利用案内／広告）を問わない。
+///    止めてと言われたのに届くのが、迷惑メール報告の最大の原因。報告が増えると
+///    **ドメイン全体の評価が落ち、ログイン認証メールまで届かなくなる**。
+/// ⚠️ 会員が退会しても行は残す。「止めてほしい」という意思は会員状態と別物。
+model MailSuppression {
+  id    String @id @default(cuid())
+  /// ⚠️ 小文字に正規化して入れる（`normalizeEmail`）。大文字違いで二重に送らないため。
+  email String @unique
+
+  /// unsubscribed（本人が停止）/ hard_bounce（宛先が存在しない）/ complaint（迷惑メール報告）/ manual（事務局）
+  reason String
+  note   String?
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([reason])
+  @@map("mail_suppressions")
+}
+
 model EmailJob {
   id              String    @id @default(cuid())
   tenantId        String    @map("tenant_id")
@@ -330,6 +351,9 @@ model EmailJob {
   /// 宛先の配列 [{ memberId, memberName, email }]。順番どおりに送る
   targets         Json
   sentCount       Int       @default(0) @map("sent_count")
+  /// 配信停止リストに載っていて外した件数（2026-11-29）。
+  /// ⚠️ 「送らなかった」ことを数字で残す。後から「本当に止まっていたか」を確かめられるように。
+  suppressedCount Int       @default(0) @map("suppressed_count")
   failedCount     Int       @default(0) @map("failed_count")
   skippedCount    Int       @default(0) @map("skipped_count") // 未同意・停止中で最初から外した件数
   status          String    @default("running") // running / done

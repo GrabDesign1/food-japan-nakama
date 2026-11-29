@@ -16,6 +16,9 @@ const PUBLIC_PATHS = [
   // ⚠️ /shop/[slug] は「公開中（isOpen）」の店しか返さない（getOpenShopBySlug）。
   //    審査中・停止中の店が公開されることはない。
   "/business", "/market", "/shop",
+  // ⚠️⚠️ **配信停止はログイン不要**（2026-11-29）。ここを塞ぐと、止めたい人が止められず
+  //    迷惑メール報告に流れ、ドメイン評価が落ちてログイン認証メールまで届かなくなる。
+  "/unsubscribe",
   // Food Japan Summit の協賛申込フォーム（NAKAMAからはリンクせず、URLを直接案内する）
   "/sponsor",
   // 共創フィールドワークの記入ページ（当日の参加者向け。参加コードで入口を守る・noindex）

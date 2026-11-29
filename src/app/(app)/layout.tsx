@@ -37,16 +37,27 @@ const NAV: NavItem[] = [
   { label: "メンバーを見る", href: "/members", ready: true, section: "人を見つける" },
   { label: "交換カード", href: "/cards", ready: true, section: "人を見つける" },
 
-  // ── 商いを動かす
-  { label: "売りたい・探している", href: "/ledger", ready: true, section: "商いを動かす" },
-  // ── EC（2026-11-29）。台帳の出品がそのまま商品になる。出店無料・売れたときだけ手数料
-  { label: "ストア（買う）", href: "/market", ready: true, section: "商いを動かす" },
-  { label: "お店の管理（売る）", href: "/shop-admin", ready: true, section: "商いを動かす" },
-  { label: "カート", href: "/cart", ready: true, section: "商いを動かす" },
-  { label: "購入履歴", href: "/orders", ready: true, section: "商いを動かす" },
-  { label: "進行中の活動", href: "/deals", ready: true, section: "商いを動かす" },
-  { label: "共創プロジェクト", href: "/projects", ready: true, section: "商いを動かす" },
-  { label: "お気に入り", href: "/favorites", ready: true, section: "商いを動かす" },
+  // ── BtoB販売（バイヤーへ売る）
+  //    ⚠️⚠️ **売り方を BtoB と BtoC で分ける**（2026-11-30 ユーザー指示「ぐちゃぐちゃ」）。
+  //       以前は「商いを動かす」に8項目が平らに並び、**売る／買う／BtoB／BtoC が混ざっていた**。
+  //       自分がいま売り手なのか買い手なのか分からない並びは、押す前に考えさせる。
+  //    ⚠️ BtoB＝相手と話して決める取引（台帳・商談・共創）。値段はその場で決まらない。
+  { label: "売りたい・探している", href: "/ledger", ready: true, section: "BtoB販売（バイヤーへ）" },
+  { label: "進行中の商談", href: "/deals", ready: true, section: "BtoB販売（バイヤーへ）" },
+  { label: "共創プロジェクト", href: "/projects", ready: true, section: "BtoB販売（バイヤーへ）" },
+
+  // ── BtoC販売（仲間マルシェ）
+  //    ⚠️ BtoC＝値段を付けて棚に並べ、カートで売る。相手と話さずに売れる。
+  { label: "お店の管理", href: "/shop-admin", ready: true, section: "BtoC販売（仲間マルシェ）" },
+  { label: "受けた注文", href: "/shop-admin/orders", ready: true, section: "BtoC販売（仲間マルシェ）" },
+  { label: "クーポン・まとめて割", href: "/shop-admin/discounts", ready: true, section: "BtoC販売（仲間マルシェ）" },
+
+  // ── 買う
+  //    ⚠️ 「売る」の中にカートや購入履歴を混ぜない。立場が変わる＝別の見出しにする。
+  { label: "仲間マルシェで買う", href: "/market", ready: true, section: "買う" },
+  { label: "カート", href: "/cart", ready: true, section: "買う" },
+  { label: "購入履歴", href: "/orders", ready: true, section: "買う" },
+  { label: "お気に入り", href: "/favorites", ready: true, section: "買う" },
 
   // ── 集まる・読む
   // ⚠️ 「みんなの取り組み」はホームに一本化した（2026-11-26）。入口を2つに戻さないこと

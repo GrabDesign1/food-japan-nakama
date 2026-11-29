@@ -30,8 +30,30 @@ export async function runEmailJob(jobId: string): Promise<void> {
   let failed = job.failedCount;
   const notedMemberIds = new Set<string>();
 
+  // ⚠️⚠️ **送信の直前にもう一度、配信停止を確認する。**
+  //    ジョブは中断・再開するので、作ってから送り終わるまでに時間が空く。
+  //    その間に「止めて」を押した人へ送ってしまうと、押した意味がない。
+  const blocked = new Set(
+    (
+      await prisma.mailSuppression.findMany({
+        where: { email: { in: [...new Set(targets.map((t) => t.email.trim().toLowerCase()))] } },
+        select: { email: true },
+      })
+    ).map((r) => r.email)
+  );
+
+  let suppressedNow = 0;
   for (let i = job.sentCount; i < targets.length; i++) {
     const t = targets[i];
+    if (blocked.has(t.email.trim().toLowerCase())) {
+      suppressedNow++;
+      sent++; // ⚠️ 再開位置がずれないよう、送った扱いで進める（実際には送っていない）
+      await prisma.emailJob.update({
+        where: { id: job.id },
+        data: { sentCount: sent, suppressedCount: { increment: 1 } },
+      });
+      continue;
+    }
     try {
       await sendAdminMessageEmail({
         to: t.email,
@@ -75,6 +97,9 @@ export async function runEmailJob(jobId: string): Promise<void> {
     });
   }
 
+  if (suppressedNow > 0) {
+    console.log(`[email-job] 配信停止のため送らなかった: ${suppressedNow}件`);
+  }
   await prisma.emailJob.update({
     where: { id: job.id },
     data: { status: "done", finishedAt: new Date(), sentCount: sent, failedCount: failed },

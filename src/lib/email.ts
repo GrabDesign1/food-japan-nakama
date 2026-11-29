@@ -1,5 +1,6 @@
 // メール送信（Resend）。APIキー未設定でも落ちないようにする（開発中はログのみ）。
 import { Resend } from "resend";
+import { unsubUrlFor } from "@/lib/mail-unsub";
 
 const apiKey = process.env.RESEND_API_KEY;
 const FROM = process.env.EMAIL_FROM || "FOOD JAPAN NAKAMA <onboarding@resend.dev>";
@@ -7,7 +8,19 @@ const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
 
 const resend = apiKey ? new Resend(apiKey) : null;
 
-type SendArgs = { to: string[]; subject: string; html: string };
+type SendArgs = {
+  to: string[];
+  subject: string;
+  html: string;
+  /**
+   * 一括配信のときだけ付ける配信停止URL。
+   * ⚠️⚠️ **Gmail・Yahoo は一括送信に `List-Unsubscribe` を要求する**（2024年〜）。
+   *    無いと迷惑メール扱いが増え、最終的にドメインごと届かなくなる。
+   */
+  unsubUrl?: string;
+  /** true＝1件でも送信に失敗したら例外を投げる（一括配信の失敗件数を数えるため） */
+  throwOnError?: boolean;
+};
 
 // ユーザー入力をメールHTMLへ埋め込む前に必ずエスケープする（偽装リンク等の差し込み防止）
 function esc(v: unknown): string {
@@ -19,12 +32,24 @@ function esc(v: unknown): string {
     .replace(/'/g, "&#39;");
 }
 
-async function send({ to, subject, html }: SendArgs): Promise<void> {
+async function send({ to, subject, html, unsubUrl, throwOnError }: SendArgs): Promise<void> {
   if (!resend) {
     console.log(`[email] RESEND_API_KEY 未設定のため送信スキップ: ${subject} -> ${to.join(", ")}`);
     return;
   }
+
+  // ⚠️⚠️ **一括配信には List-Unsubscribe を付ける。** Gmail・Yahoo の一括送信者要件
+  //    （2024年〜）。無いと迷惑メール扱いが増え、最終的にドメインごと届かなくなる。
+  //    One-Click（RFC 8058）も併記する＝受信側のボタン1つで止められる。
+  const headers = unsubUrl
+    ? {
+        "List-Unsubscribe": `<${unsubUrl}>`,
+        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+      }
+    : undefined;
+
   // 宛先ごとに個別送信（1件が拒否されても他に届く。Resendのドメイン未認証制限対策）。
+  const failures: string[] = [];
   for (const addr of to) {
     try {
       const { error } = await resend.emails.send({
@@ -32,11 +57,24 @@ async function send({ to, subject, html }: SendArgs): Promise<void> {
         to: [addr],
         subject,
         html,
+        ...(headers ? { headers } : {}),
       });
-      if (error) console.error(`[email] 送信失敗(${addr}):`, error);
+      if (error) {
+        console.error(`[email] 送信失敗(${addr}):`, error);
+        failures.push(`${addr}: ${error.message ?? String(error)}`);
+      }
     } catch (e) {
       console.error(`[email] 送信例外(${addr}):`, e);
+      failures.push(`${addr}: ${e instanceof Error ? e.message : String(e)}`);
     }
+  }
+
+  // ⚠️⚠️ **一括配信では失敗を握りつぶさない。** 以前はログに出すだけだったので、
+  //    呼び出し側の try/catch が働かず **failedCount がほぼ増えなかった**＝
+  //    「誰に届かなかったか」が記録に残らなかった。通知メール（単発）は
+  //    従来どおり握りつぶす（1通の失敗で画面を止めない）。
+  if (throwOnError && failures.length > 0) {
+    throw new Error(`メール送信に失敗: ${failures.join(" / ")}`);
   }
 }
 
@@ -540,6 +578,11 @@ export async function sendAdminMessageEmail(params: {
   senderName: string;
 }): Promise<void> {
   const isAd = params.kind === "ad";
+  // ⚠️⚠️ **一括配信には必ず配信停止リンクを付ける。**（特定電子メール法の表示義務＋
+  //    Gmail・Yahoo の一括送信者要件）。「返信で承ります」だけでは、
+  //    押すだけで止められないので迷惑メール報告に流れる。
+  //    ⚠️ 広告だけでなく「利用案内」にも付ける＝止めたい人は種別を区別しない。
+  const unsubUrl = unsubUrlFor(params.to);
   const bodyHtml = esc(params.body).replace(/\n/g, "<br>");
   const html = `
     <div style="font-family:sans-serif;line-height:1.9;color:#141414">
@@ -553,18 +596,19 @@ export async function sendAdminMessageEmail(params: {
         <a href="mailto:info@grab-design.com">info@grab-design.com</a>／03-6825-3901<br>
         <a href="${APP_URL}">${APP_URL}</a>
       </div>
-      ${
-        isAd
-          ? `<p style="font-size:12px;color:#7c8899;margin-top:12px">
-               このメールは、ご登録時に案内メールの受信に同意いただいた方へお送りしています。<br>
-               配信の停止は、<a href="${APP_URL}/profile">プロフィール画面</a>またはこのメールへの返信（<a href="mailto:info@grab-design.com">info@grab-design.com</a>）で承ります。
-             </p>`
-          : `<p style="font-size:12px;color:#7c8899;margin-top:12px">
-               このメールは、FOOD JAPAN NAKAMA のご利用に関する事務連絡としてお送りしています。
-             </p>`
-      }
+      <p style="font-size:12px;color:#7c8899;margin-top:12px">
+        ${
+          isAd
+            ? "このメールは、ご登録時に案内メールの受信に同意いただいた方へお送りしています。"
+            : "このメールは、FOOD JAPAN NAKAMA のご利用に関する事務連絡としてお送りしています。"
+        }<br>
+        今後の配信を止めるには
+        <a href="${unsubUrl}" style="color:#0f7a3d">こちらを押してください</a>（ログインは要りません）。<br>
+        うまく開けない場合は、このメールへの返信（<a href="mailto:info@grab-design.com">info@grab-design.com</a>）でも承ります。
+      </p>
     </div>`;
-  await send({ to: [params.to], subject: params.subject, html });
+  // ⚠️ List-Unsubscribe ヘッダーも付ける（受信側のワンクリック停止に対応）
+  await send({ to: [params.to], subject: params.subject, html, unsubUrl, throwOnError: true });
 }
 
 // ── Food Japan Summit 協賛申込（/sponsor）─────────────────────────
