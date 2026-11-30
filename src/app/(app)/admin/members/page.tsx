@@ -3,13 +3,14 @@ import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { listReviewMembers } from "@/lib/member";
 import { prisma } from "@/lib/db";
+import { CATEGORY_L1 } from "@/lib/member-taxonomy";
 import { AdminTable, type AdminRow } from "../_components/AdminTable";
 import { AdminNav } from "../_components/AdminNav";
 import { aEyebrow, aH1 } from "../_components/adminUi";
 
 export default async function AdminMembersPage() {
   const su = await requireAdmin();
-  const [members, withdrawals, jobs] = await Promise.all([
+  const [members, withdrawals, jobs, uncategorized] = await Promise.all([
     listReviewMembers(su.app.tenantId),
     prisma.member.findMany({
       where: { tenantId: su.app.tenantId, withdrawalRequestedAt: { not: null } },
@@ -39,6 +40,10 @@ export default async function AdminMembersPage() {
         createdAt: true,
         createdByName: true,
       },
+    }),
+    // ⚠️ 会員種別が「選択肢に無い値」または空の会員。"その他" がまさにそれだった
+    prisma.member.count({
+      where: { tenantId: su.app.tenantId, NOT: { categoryL1: { in: CATEGORY_L1 } } },
     }),
   ]);
   const pendingCount = members.filter((m) => m.status === "PENDING").length;
@@ -83,13 +88,24 @@ export default async function AdminMembersPage() {
             承認すると、その会員に紹介クレジット3件が自動付与されます（組織単位で一度だけ）。
           </p>
         </div>
-        {/* 登壇者を先に登録する画面への導線（2026-11-23） */}
-        <Link
-          href="/admin/members/prereg"
-          className="rounded-[6px] border border-[#E3E6E8] bg-white px-3 py-2 text-[12px] font-medium text-[var(--ink-2)] transition hover:text-[var(--green-d)]"
-        >
-          登壇者を先に登録する →
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          {/* ⚠️ 未分類が残っているときだけ出す。片付いたら画面から消える（やることを増やさない） */}
+          {uncategorized > 0 ? (
+            <Link
+              href="/admin/members/categories"
+              className="rounded-[6px] border border-[var(--amber)] bg-[var(--amber-soft)] px-3 py-2 text-[12px] font-medium text-[var(--amber-ink)] transition hover:border-[var(--amber-ink)]"
+            >
+              会員種別が未分類 {uncategorized} 社 →
+            </Link>
+          ) : null}
+          {/* 登壇者を先に登録する画面への導線（2026-11-23） */}
+          <Link
+            href="/admin/members/prereg"
+            className="rounded-[6px] border border-[#E3E6E8] bg-white px-3 py-2 text-[12px] font-medium text-[var(--ink-2)] transition hover:text-[var(--green-d)]"
+          >
+            登壇者を先に登録する →
+          </Link>
+        </div>
       </div>
       <AdminNav current="members" />
       {withdrawals.length > 0 ? (

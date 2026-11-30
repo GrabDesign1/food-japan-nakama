@@ -243,7 +243,13 @@ export async function syncFromOnegaizar(
         contactPhotoUrl: clean(absolutize(p.photoUrl), 500) || null,
         contactBio: clean(p.bio, 2000) || null,
         website: clean(absolutize(p.websiteUrl), 300) || null,
-        categoryL1: "その他",
+        // ⚠️⚠️ **ここで "その他" を決め打ちしていた（2026-12-01 に修正）。**
+        //    「その他」は会員種別の選択肢に**存在しない値**（正しくは「支援・その他」）。
+        //    そのせいで204社が、検索の業種絞り込みにもバイヤー向け配信にも乗らず、
+        //    プロフィールを開くと「未選択」に見えていた。
+        //    ⚠️ 名簿に業種の情報は無い。**分からないものは空にしておく**のが正しい。
+        //       事務局が /admin/members/categories でまとめて決める。
+        categoryL1: "",
         status: "APPROVED",
         listed: false,
         sourceKey,
