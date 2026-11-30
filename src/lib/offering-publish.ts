@@ -39,19 +39,46 @@ export function missingForPublish(o: PublishCheckInput): string[] {
     return missing;
   }
 
-  // 物語部（質問形式）＝商品説明・特徴・使い方・相手
-  // ※「課題を一緒に解決したい」タイプは 2026-08-12 に廃止（課題は共創パートナー募集で扱う）
+  /**
+   * 【売りたい（GIVE）の公開に要るのは3つだけ】2026-12-01 ユーザー判断。
+   *
+   * ⚠️⚠️ **2026-12-01 まで、公開には14項目を要求していた。**
+   *    下書きはタイトルだけで保存できるのに、「公開する」を押した瞬間に
+   *    14項目を突きつけられる。実測：承認会員217社のうち**公開できた売りたいは3件**。
+   * ⚠️ 同じ判断は**買い手側で2026-08-12にすでに下してある**（13項目→3項目）。
+   *    理由も残っている：「買い手に13項目を書かせると案件が集まらないため。
+   *    公開は止めず、掲載者には警告を、提案者には未記載を明示する」。
+   *    売り手側だけ適用されていなかったので、同じ考え方に揃える。
+   * ⚠️⚠️ **残り11項目は捨てていない。** `recommendedMissingForGive()` に移し、
+   *    編集画面で警告を出す（公開は止めない）。買い手には「未記載」と見える。
+   */
   if (!o.description) missing.push("この商品・原料について（詳細説明）");
-  if (!o.featureDiff) missing.push("他の商品との違い・特徴");
-  if (!o.usageIdeas) missing.push("おすすめの使い方・売り場");
-  if (!o.desiredPartner) missing.push("希望する相手");
-
   if (!o.priceType) missing.push("希望価格");
   if (o.priceType === "fixed" && (o.priceAmount == null || !o.priceUnit)) {
     missing.push("価格の金額と単位");
   }
+  // ⚠️ 募集期限は必須から外した。ただし**入っているのに過去**は明らかな誤りなので止める
+  //    （過ぎた期限のまま公開されると、買い手が問い合わせても無駄になる）。
+  if (o.applicationDeadline && o.applicationDeadline.getTime() < Date.now()) {
+    missing.push("募集期限（過去の日付です）");
+  }
+  return missing;
+}
+
+/**
+ * 「売りたい（GIVE）」で、公開はできるが**書いてあると売れやすい**項目。
+ *
+ * ⚠️ 公開の必須から外した11項目はここに来る。消したわけではない。
+ * ⚠️ 買い手はここが空だと問い合わせを判断できない。だから警告は出す。
+ *    ただし**公開は止めない**（止めると、そもそも1件も並ばない）。
+ */
+export function recommendedMissingForGive(o: PublishCheckInput): string[] {
+  if (o.direction !== "GIVE") return [];
+  const missing: string[] = [];
+  if (!o.featureDiff) missing.push("他の商品との違い・特徴");
+  if (!o.usageIdeas) missing.push("おすすめの使い方・売り場");
+  if (!o.desiredPartner) missing.push("希望する相手");
   if (!o.applicationDeadline) missing.push("募集期限");
-  else if (o.applicationDeadline.getTime() < Date.now()) missing.push("募集期限（過去の日付です）");
 
   if (isGoodsCategory(o.category)) {
     if (!o.itemCondition) missing.push("商品・原料の状態");

@@ -9,7 +9,11 @@ import { OfferingForm, type OfferingData } from "../../_components/OfferingForm"
 import { togglePublish, deleteOffering } from "../../actions";
 import { ConfirmDeleteButton } from "@/components/ConfirmDeleteButton";
 import { ConfirmActionButton } from "@/components/ConfirmActionButton";
-import { missingForPublish, recommendedMissingForWant } from "@/lib/offering-publish";
+import {
+  missingForPublish,
+  recommendedMissingForWant,
+  recommendedMissingForGive,
+} from "@/lib/offering-publish";
 import { btn, h1Cls } from "@/lib/ui";
 import { AI_ENABLED } from "@/lib/ai";
 
@@ -157,7 +161,8 @@ export default async function OfferingEditPage({
         </div>
       ) : null}
 
-      {sp.created ? (
+      {/* ⚠️ 公開したら消す。?created=1 がURLに残るので、公開後も「公開してください」と出ていた */}
+      {sp.created && !offering.isPublic ? (
         <p className="rounded-[10px] border border-[var(--green)] bg-[var(--green-soft)] px-4 py-3 text-[13px] text-[var(--green-d)]">
           <b>下書きを保存しました。</b>写真を追加して、内容を確認できたら右上の
           <b>「無料で公開する」</b>を押してください。押すとバイヤーの検索結果に出ます。
@@ -201,19 +206,35 @@ export default async function OfferingEditPage({
         })()
       ) : null}
 
-      {/* 探している：公開はできるが、書いてあると提案が集まりやすい項目（公開は止めない） */}
+      {/* 公開はできるが、書いてあると相手が動きやすい項目（⚠️ 公開は止めない） */}
       {(() => {
-        const rec = recommendedMissingForWant(offering);
-        return rec.length ? (
+        const isGive = offering.direction === "GIVE";
+        const rec = isGive ? recommendedMissingForGive(offering) : recommendedMissingForWant(offering);
+        if (!rec.length) return null;
+        return (
           <div className="rounded-[10px] border border-[var(--amber-line)] bg-[var(--amber-bg)] px-4 py-3 text-[13px] leading-6 text-[var(--amber-ink)]">
-            <b>未入力の項目があります：{rec.join("・")}</b>
+            {/* ⚠️ 13項目を1行に並べると読めない。頭5つだけ出して、残りは件数で示す */}
+            <b>未入力の項目が{rec.length}つあります：{rec.slice(0, 5).join("・")}</b>
+            {rec.length > 5 ? <b>　ほか{rec.length - 5}つ</b> : null}
             <span className="mt-1 block text-[12px] leading-6 text-[var(--ink-2)]">
-              これらが空でも公開できます。ただし提案する側は<b>クレジットを使って</b>提案するため、
-              数量・時期・予算が分からないと提案をためらいます。分かる範囲で書いておくと、
-              条件に合う提案が届きやすくなります。
+              {isGive ? (
+                <>
+                  {/* ⚠️ 2026-12-01、公開の必須を14項目→3項目に減らした分の受け皿。
+                      止めはしないが、空のままだと買い手が問い合わせを決められない。 */}
+                  これらが空でも<b>公開できます</b>。ただしバイヤーは、量・価格・発送元・時期が
+                  分からないと問い合わせを決められません。「詳しく書く」を開いて、
+                  分かる範囲で書いておくと問い合わせが届きやすくなります。
+                </>
+              ) : (
+                <>
+                  これらが空でも公開できます。ただし提案する側は<b>クレジットを使って</b>提案するため、
+                  数量・時期・予算が分からないと提案をためらいます。分かる範囲で書いておくと、
+                  条件に合う提案が届きやすくなります。
+                </>
+              )}
             </span>
           </div>
-        ) : null;
+        );
       })()}
 
       <div className="rounded-[10px] border border-[var(--line)] bg-white p-6">
