@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useCallback, useEffect, useRef, useState } from "react";
+import { startTransition, useActionState, useCallback, useEffect, useRef, useState } from "react";
 import { saveProfile, type ProfileState } from "../actions";
 import { ImageUploader } from "./ImageUploader";
 import { AvatarUploader } from "./AvatarUploader";
@@ -237,6 +237,30 @@ export function ProfileForm({
   );
 
   /**
+   * 【保存すると「会員種別・都道府県・事業規模」が未選択に戻る】2026-11-30。
+   * 会員からの報告「何度選択しても保存時に未選択になることで完了が出来ません」。
+   *
+   * ⚠️⚠️ **原因は `<form action={formAction}>`。** React 19 は action 経由で送ると
+   *    **送信後にフォームを自動で reset する**。入力欄（input/textarea）は
+   *    保存後の値が defaultValue に入り直すので見た目は変わらない。
+   *    ところが **`<select>` だけは「未選択」に戻る**。
+   *    reset が戻す先は option の `selected` **属性**だが、React は選択状態を
+   *    プロパティでしか書かないため、属性は**ページを開いた時のまま**＝未選択。
+   * ⚠️⚠️ **見た目だけの不具合ではない。データが消える。**
+   *    戻ったことに気づかず次に保存すると、空のまま送られて
+   *    **保存済みの会員種別・都道府県が上書きで消える**。
+   *    実測（2026-11-30）：自分で入力した会員9名のうち**4名の都道府県が空**になっていた。
+   * ⚠️ onSubmit から呼べば自動 reset は起きない（React が reset するのは
+   *    action / formAction プロパティ経由で送った時だけ）。
+   *    ⚠️ `formAction` は transition の中で呼ぶこと（外から呼ぶと警告が出る）。
+   */
+  function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    startTransition(() => formAction(fd));
+  }
+
+  /**
    * 【未入力の欄まで連れて行く】2026-11-28 ユーザー指摘「電話番号登録してくれの注意書きに内部リンクがない」。
    *
    * ⚠️⚠️ **`setTab` だけでは何も起きない。** 携帯番号は tab 0（基本情報）にあり、
@@ -332,7 +356,7 @@ export function ProfileForm({
   }
 
   return (
-    <form ref={formRef} action={formAction} className="flex flex-col gap-5">
+    <form ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-5">
       {/* 記入アドバイス */}
       {missing.length > 0 ? (
         <div className="rounded-[10px] border border-[var(--amber-line)] bg-[var(--amber-bg)] p-4">
