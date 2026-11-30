@@ -14,6 +14,7 @@
 //    必須にして、空のまま審査へ出させない（サーバー側でも弾いている）。
 
 import { useActionState, useState } from "react";
+import { submitWithoutReset } from "@/lib/form-submit";
 import { saveShop, type ActionState } from "../actions";
 import { SELL_CATEGORIES, BUSINESS_STATUSES, ANNUAL_REVENUES } from "@/lib/shop-onboarding";
 import { DEFAULT_DELIVERY_SLOTS } from "@/lib/ec-core";
@@ -52,7 +53,7 @@ export function ShopSetupForm({ initial, suggest }: Props) {
     <div>
       <Progress step={step} />
 
-      <form action={action} className="mt-8">
+      <form onSubmit={submitWithoutReset(action)} className="mt-8">
         {/* 選択したカテゴリは、どちらのステップでも必ず送る */}
         {cats.map((c) => <input key={c} type="hidden" name="sellCategories" value={c} />)}
 

@@ -6,6 +6,7 @@
 // - 右側に「公開ページの見え方」ライブプレビュー（未入力は「入力する→」で該当欄へジャンプ）
 // - id が null のときは新規作成モード（保存時に初めてDBレコードを作る。売りたい（提供したい）と同方式）
 import { useActionState, useState } from "react";
+import { submitWithoutReset } from "@/lib/form-submit";
 import {
   saveProject,
   createProject,
@@ -181,7 +182,7 @@ export function ProjectForm({ project }: { project: ProjectData }) {
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_290px]">
-      <form action={formAction} className="flex min-w-0 flex-col gap-5">
+      <form onSubmit={submitWithoutReset(formAction)} className="flex min-w-0 flex-col gap-5">
         {/* 役割・提供資源はJSONで送る（サーバー側で検証） */}
         <input type="hidden" name="rolesJson" value={JSON.stringify(roles)} />
         <input type="hidden" name="resourcesJson" value={JSON.stringify(resources)} />

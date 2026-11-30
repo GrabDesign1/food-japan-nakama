@@ -236,7 +236,7 @@ export default async function AdminCrmMemberPage({
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="flex flex-col gap-1">
                   <span className="text-[11px] text-[var(--muted)]">担当（事務局）</span>
-                  <select name="crmOwnerUserId" defaultValue={member.crmOwnerUserId ?? ""} className={`${input()} w-full`}>
+                  <select name="crmOwnerUserId" key={member.crmOwnerUserId ?? ""} defaultValue={member.crmOwnerUserId ?? ""} className={`${input()} w-full`}>
                     <option value="">未設定</option>
                     {admins.map((a) => (
                       <option key={a.id} value={a.id}>
@@ -247,7 +247,7 @@ export default async function AdminCrmMemberPage({
                 </label>
                 <label className="flex flex-col gap-1">
                   <span className="text-[11px] text-[var(--muted)]">状況</span>
-                  <select name="crmStage" defaultValue={member.crmStage ?? ""} className={`${input()} w-full`}>
+                  <select name="crmStage" key={member.crmStage ?? ""} defaultValue={member.crmStage ?? ""} className={`${input()} w-full`}>
                     <option value="">未設定</option>
                     {CRM_STAGES.map(([v, l]) => (
                       <option key={v} value={v}>

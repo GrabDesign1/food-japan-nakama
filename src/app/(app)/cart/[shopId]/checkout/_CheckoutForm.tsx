@@ -5,6 +5,7 @@
 //    最終的な請求額はサーバーが計算し直す。
 
 import { useActionState, useState, useTransition } from "react";
+import { submitWithoutReset } from "@/lib/form-submit";
 import { useRouter, usePathname } from "next/navigation";
 import { startCheckout, type CartState } from "../../actions";
 import { btn, input } from "@/lib/ui";
@@ -66,7 +67,7 @@ export function CheckoutForm({
   }
 
   return (
-    <form action={action} className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_320px]">
+    <form onSubmit={submitWithoutReset(action)} className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_320px]">
       <input type="hidden" name="shopId" value={shopId} />
       <input type="hidden" name="mode" value={mode} />
       {/* ⚠️ 画面に出した値引きと、実際に請求する額を必ず一致させるため、

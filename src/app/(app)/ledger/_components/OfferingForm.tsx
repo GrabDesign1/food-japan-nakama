@@ -6,6 +6,7 @@
 // - 右側に「買い手からの見え方」ライブプレビュー
 // - id が null のときは新規作成モード（保存時に初めてDBレコードを作る。写真は保存後）
 import { useActionState, useState } from "react";
+import { submitWithoutReset } from "@/lib/form-submit";
 import { saveOffering, createOffering, type OfferingState } from "../actions";
 import { OfferingImageUploader } from "./OfferingImageUploader";
 import { TempImageUploader } from "./TempImageUploader";
@@ -225,7 +226,7 @@ export function OfferingForm({
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_290px]">
-      <form action={formAction} className="flex min-w-0 flex-col gap-5">
+      <form onSubmit={submitWithoutReset(formAction)} className="flex min-w-0 flex-col gap-5">
         {/* WANT: 条件リストはJSONで送る（サーバー側で検証） */}
         {!isGive ? (
           <input type="hidden" name="requirementsJson" value={JSON.stringify(requirements)} />

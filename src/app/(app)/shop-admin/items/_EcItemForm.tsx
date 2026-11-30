@@ -4,6 +4,7 @@
 // ⚠️ 食品カテゴリは、食品表示法の項目が埋まるまで販売を開始できない（サーバー側でも検証）。
 
 import { useActionState, useState } from "react";
+import { submitWithoutReset } from "@/lib/form-submit";
 import { MARCHE_CATEGORIES } from "@/lib/marche-taxonomy";
 import { saveEcItem, type ItemState } from "./actions";
 import { ALLERGENS_MANDATORY, ALLERGENS_RECOMMENDED } from "@/lib/ec-core";
@@ -28,7 +29,7 @@ export function EcItemForm({
   const [enabled, setEnabled] = useState(initial.ecEnabled);
 
   return (
-    <form action={action} className="space-y-8">
+    <form onSubmit={submitWithoutReset(action)} className="space-y-8">
       <input type="hidden" name="offeringId" value={initial.offeringId} />
 
       <label className="flex items-start gap-3 rounded-[12px] border border-[var(--line)] bg-white p-4">

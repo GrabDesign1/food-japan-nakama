@@ -106,6 +106,7 @@ export default async function AdminReportsPage() {
                   対応状況
                   <select
                     name="status"
+                    key={r.status}
                     defaultValue={r.status}
                     className="rounded-md border border-[var(--line)] bg-white px-3 py-1.5 text-[13px]"
                   >

@@ -73,7 +73,7 @@ export default async function AdminConsultationsPage() {
                 {c.budget ? `\n予算：${c.budget}` : ""}
               </div>
               <form action={async (fd: FormData) => { "use server"; await updateConsultationStatus(c.id, String(fd.get("status") ?? "")); }} className="mt-3 flex items-center gap-2">
-                <select name="status" defaultValue={c.status} className="rounded-md border border-[var(--line)] px-2 py-1 text-[12px]">
+                <select name="status" key={c.status} defaultValue={c.status} className="rounded-md border border-[var(--line)] px-2 py-1 text-[12px]">
                   {STATUS_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                 </select>
                 <button className="rounded-md bg-[var(--green)] px-3 py-1 text-[12px] font-medium text-white">更新</button>

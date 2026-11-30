@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { submitWithoutReset } from "@/lib/form-submit";
 import { reviewShop, assignFeePlan, toggleShopOpen, setShopTrusted, type ReviewState } from "./actions";
 import { aBadge, aCard, aCardBody, aCardHead, aH2, aNote } from "../_components/adminUi";
 import { annualRevenueLabel, businessStatusLabel } from "@/lib/shop-onboarding";
@@ -183,7 +184,7 @@ export function ReviewCard({ shop, plans }: { shop: ShopRow; plans: Plan[] }) {
 
         {/* 料率 */}
         <div className="mt-4 flex flex-wrap items-end gap-2 border-t border-[#EDF0F2] pt-4">
-          <form action={pAction} className="flex flex-wrap items-end gap-2">
+          <form onSubmit={submitWithoutReset(pAction)} className="flex flex-wrap items-end gap-2">
             <input type="hidden" name="shopId" value={shop.id} />
             <label>
               <span className="mb-1 block text-[11px] text-[var(--muted)]">料率プラン</span>
