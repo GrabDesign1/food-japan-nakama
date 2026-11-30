@@ -62,10 +62,13 @@ export async function getSellStatus(memberId: string): Promise<SellStatus> {
   if (!shop) {
     return {
       ...base, step: "no_shop", doneCount: 1,
-      title: "お店をつくる（無料）",
-      note: "月額も初期費用もありません。売れたときだけ手数料をいただきます。",
+      // ⚠️ 2026-12-01 ユーザー指示：BtoB（バイヤー）で登録したものを、そのまま
+      //    「仲間マルシェ（BtoC）にも出してみよう」と続ける。言い回しをそこに揃える。
+      //    「お店をつくる」だけだと、何のための店なのかが伝わらない。
+      title: "仲間マルシェ（消費者向け）にも出す",
+      note: "いま登録したものを、そのまま消費者にも売れます。お店をつくるだけです（無料・月額なし）。",
       href: "/shop-admin/setup",
-      cta: "お店をつくる",
+      cta: "マルシェに出す",
     };
   }
 
@@ -109,10 +112,10 @@ export async function getSellStatus(memberId: string): Promise<SellStatus> {
     return {
       ...base, step: "no_item", doneCount: 5,
       // ⚠️⚠️ ここを抜かしていた。3つ揃っても商品が0なら、お客様には空の店が見える。
-      title: "商品を出す",
-      note: "台帳の「売りたい」に値段と在庫を入れると、お店に並びます。",
+      title: "マルシェに出す商品を選ぶ",
+      note: "登録済みの「売りたい」に値段と在庫を入れると、そのまま仲間マルシェに並びます。登録し直す必要はありません。",
       href: "/ledger?mine=1",
-      cta: "売りたいから商品にする",
+      cta: "売りたいから選ぶ",
     };
   }
   if (!gate.ok) {

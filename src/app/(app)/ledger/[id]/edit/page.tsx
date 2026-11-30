@@ -127,6 +127,11 @@ export default async function OfferingEditPage({
                 下書き
               </span>
               {/* 基本掲載は無料。有料オプションは任意（無料導線を隠さない） */}
+              {/* ⚠️⚠️ **下書きのうちは、押すところを1つにする。** 2026-12-01 ユーザー指示
+                  「導線をしっかり、シンプルに、丁寧に」。ここは以前、下書きの段階で
+                  「無料で公開する」「有料オプションを追加する」「お店をつくる」「携帯番号の登録」の
+                  **4つが同時に出ていた**。まだ公開もしていない人に、先の話を3つ見せていた。
+                  ⚠️ 有料オプションは**公開してから**出す（公開前に出すと、無料で出せることが伝わらない）。 */}
               <ConfirmActionButton
                 action={togglePublish.bind(null, offering.id, true)}
                 buttonLabel="無料で公開する"
@@ -135,9 +140,6 @@ export default async function OfferingEditPage({
                 confirmLabel="無料で公開する"
                 cancelLabel="公開しない"
               />
-              <Link href={`/ledger/${offering.id}/options`} className={btn("amber", "sm")}>
-                有料オプションを追加する
-              </Link>
             </>
           )}
         </div>
@@ -157,14 +159,21 @@ export default async function OfferingEditPage({
 
       {sp.created ? (
         <p className="rounded-[10px] border border-[var(--green)] bg-[var(--green-soft)] px-4 py-3 text-[13px] text-[var(--green-d)]">
-          下書きを保存しました。写真を追加し、内容を確認できたら右上の「公開する」で掲載できます。
+          <b>下書きを保存しました。</b>写真を追加して、内容を確認できたら右上の
+          <b>「無料で公開する」</b>を押してください。押すとバイヤーの検索結果に出ます。
+          <span className="mt-1 block text-[12px] text-[var(--ink-2)]">
+            公開したあとで、同じものを仲間マルシェ（消費者向け）にも出せます。登録し直す必要はありません。
+          </span>
         </p>
       ) : null}
 
       {/* ⚠️⚠️ **登録した直後こそ、次の一歩を出す場所。** ここで何も言わないと
           「登録して終わり」になる。実際に承認会員216名で登録3件だった（2026-11-29 実測）。
-          ⚠️ 「売りたい」のときだけ。「探している」は買う側なので出さない。 */}
-      {offering.direction === "GIVE" && sellStatus && sellStatus.step !== "done" ? (
+          ⚠️ 「売りたい」のときだけ。「探している」は買う側なので出さない。
+          ⚠️⚠️ **公開してから出す。** 2026-12-01 まで、まだ下書きの人にも
+             「つぎはお店をつくる」と出していた。まず BtoB（バイヤー）に公開するのが先で、
+             仲間マルシェ（BtoC）はその次。順番を飛ばして見せると、何をすればいいか分からなくなる。 */}
+      {offering.direction === "GIVE" && offering.isPublic && sellStatus && sellStatus.step !== "done" ? (
         <SellNextStep status={sellStatus} variant="compact" />
       ) : null}
       {sp.copied ? (

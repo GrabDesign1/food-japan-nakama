@@ -37,7 +37,7 @@ export function SellNextStep({
       <div className="flex flex-wrap items-center gap-3 rounded-[10px] border border-[var(--line)] bg-[var(--orange-soft)] px-4 py-3">
         <div className="min-w-0 flex-1">
           <p className="text-[13px] font-bold text-[var(--ink)]">
-            ネットでも売れます — つぎは「{status.title}」
+            つぎは「{status.title}」
           </p>
           <p className="mt-0.5 text-[12px] leading-5 text-[var(--ink-2)]">{status.note}</p>
         </div>

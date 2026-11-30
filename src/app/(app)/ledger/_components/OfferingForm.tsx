@@ -5,7 +5,7 @@
 // - カテゴリに応じて食品・物品固有の項目を切り替え
 // - 右側に「買い手からの見え方」ライブプレビュー
 // - id が null のときは新規作成モード（保存時に初めてDBレコードを作る。写真は保存後）
-import { useActionState, useState } from "react";
+import { useActionState, useCallback, useState } from "react";
 import { submitWithoutReset } from "@/lib/form-submit";
 import { saveOffering, createOffering, type OfferingState } from "../actions";
 import { OfferingImageUploader } from "./OfferingImageUploader";
@@ -130,6 +130,46 @@ export function OfferingForm({
 }) {
   const isCreate = offering.id === null;
   const isGive = offering.direction === "GIVE";
+  /**
+   * 【最初の1件を出せるようにする】2026-12-01 ユーザー指摘
+   * 「新規登録の初期入力は軽くしたらどう？　機能が多くてわかりにくい」。
+   *
+   * ⚠️⚠️ **このフォームは入力欄が34個ある。** ところがサーバー側で必須なのは
+   *    **タイトルだけ**（parseOfferingForm）。34個が最初から全部出ていたせいで、
+   *    「全部埋めないと出せない」と見える。実測（2026-12-01）：承認会員217社のうち
+   *    **「売りたい」を登録できた人は3人**だった。
+   * → 最初に見えるのは 写真・カテゴリ・タイトル・ひとこと・説明 だけにして、
+   *    残りは「詳しく書く」に畳む。**項目は1つも消していない。**
+   * ⚠️ 探している（WANT）の『使用目的』は畳まない。**買い手側はここが本体**で、
+   *    何に使うかが書いていないと売り手が提案できない。
+   *
+   * ⚠️⚠️ **畳むときにアンマウントしない（`hidden` で隠すだけ）。**
+   *    消すと、入力した値が FormData に乗らず**保存で消える**。
+   *    ⚠️ このフォームには `required` 属性が1つも無いので、display:none でも
+   *       送信はブロックされない（required を足すなら、この畳み方を見直すこと）。
+   * ⚠️ 新規は畳んだ状態、編集中のものは開いた状態で出す
+   *    （すでに書いたものが見えないと、消えたと思われる）。
+   */
+  const [detailOpen, setDetailOpen] = useState(!isCreate);
+
+  /**
+   * 右の「見え方」から、その欄まで連れて行く。
+   * ⚠️⚠️ **畳んだ中にある欄は、先に開かないとスクロールできない**（display:none は
+   *    offsetParent が null で、scrollIntoView が何も起こさない）。
+   *    押しても画面が1ミリも動かない＝リンクが無いのと同じになる。
+   * ⚠️ 開いてから rAF を挟んでスクロールする（描き替え前に掴むと位置がずれる）。
+   */
+  const openAndScrollTo = useCallback((anchorId: string) => {
+    const scroll = () =>
+      document.getElementById(anchorId)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    const el = document.getElementById(anchorId);
+    if (!el || el.offsetParent === null) {
+      setDetailOpen(true);
+      requestAnimationFrame(scroll);
+    } else {
+      scroll();
+    }
+  }, []);
 
   // プレビューに使う項目は制御コンポーネントにする
   const [category, setCategory] = useState(offering.category);
@@ -427,6 +467,29 @@ export function OfferingForm({
           </>
         ) : null}
 
+        {/* ── ここから下は「詳しく書く」。畳んであるだけで、消していない ── */}
+        <div className="rounded-[10px] border border-[var(--line)] bg-[var(--canvas)]">
+          <button
+            type="button"
+            onClick={() => setDetailOpen((v) => !v)}
+            aria-expanded={detailOpen}
+            className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
+          >
+            <span className="min-w-0">
+              <span className="block text-[13px] font-bold text-[var(--ink)]">
+                詳しく書く{detailOpen ? "" : "（あとからでも書けます）"}
+              </span>
+              <span className="mt-0.5 block text-[11px] leading-5 text-[var(--muted)]">
+                価格・数量・時期・取引条件・アピール。書くほど買い手が判断しやすくなります。
+              </span>
+            </span>
+            <span aria-hidden className="shrink-0 text-[12px] font-medium text-[var(--green-d)]">
+              {detailOpen ? "閉じる ▲" : "開く ▼"}
+            </span>
+          </button>
+        </div>
+
+        <div className={detailOpen ? "flex flex-col gap-5" : "hidden"}>
         {/* ── 条件（必須・希望・相談可能）。売り・買いの両方で使う（2026-08-11 追加） ── */}
         <SectionHead
           title={isGive ? "取引の条件（必須・希望・相談可能）" : "条件（必須・希望・相談可能）"}
@@ -900,6 +963,8 @@ export function OfferingForm({
           />
         </label>
 
+        </div>
+
         <div className="flex flex-wrap items-center gap-3 border-t border-[var(--line)] pt-4">
           <button type="submit" disabled={pending} className={btn("primary")}>
             {pending ? "保存中…" : isCreate ? "下書きを保存する" : "保存する"}
@@ -958,9 +1023,13 @@ export function OfferingForm({
                 {r.value ? (
                   <span className="text-[var(--ink)]">{r.value}</span>
                 ) : (
-                  <a href={`#${r.anchor}`} className="font-bold text-[var(--green-d)] underline">
+                  <button
+                    type="button"
+                    onClick={() => openAndScrollTo(r.anchor)}
+                    className="font-bold text-[var(--green-d)] underline"
+                  >
                     入力する →
-                  </a>
+                  </button>
                 )}
               </dd>
             </div>
@@ -975,9 +1044,13 @@ export function OfferingForm({
             ) : (
               <div className="mt-3">
                 <div className="text-[11px] font-bold text-[var(--muted)]">使用目的・販売先</div>
-                <a href="#f-usage" className="text-[12px] font-bold text-[var(--green-d)] underline">
+                <button
+                  type="button"
+                  onClick={() => openAndScrollTo("f-usage")}
+                  className="text-[12px] font-bold text-[var(--green-d)] underline"
+                >
                   入力する →
-                </a>
+                </button>
               </div>
             )}
           </>
