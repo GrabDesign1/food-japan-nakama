@@ -73,6 +73,27 @@ const PAYMENT: Record<string, { label: string; cls: string }> = {
   PAID: { label: "ビジネス会員（課金中）", cls: "bg-[#F7EED9] text-[var(--gold-d)]" },
 };
 
+/**
+ * 【誰が課金中か・誰を承認するかが分からない】2026-12-01 ユーザー指摘。
+ *
+ * ⚠️⚠️ **221社の中で、課金中はたった2社・承認待ちは0〜数件。**
+ *    探すものが全体の1%なのに、表は全部を同じ見た目で並べていた。
+ *    課金状態の列は右から2番目で、**横スクロールしないと見えない**。
+ * → ① 状態で絞るタブを置く ② 承認待ちがあれば**開いた瞬間そのタブ**にする
+ *    ③ 課金中は会社名の横に金のバッジ（右端まで目を動かさなくていい）
+ * ⚠️ 無料（219社）はバッジを出さない。全員が主張すると、2社が埋もれる。
+ */
+type Filter = "ALL" | "PENDING" | "DRAFT" | "APPROVED" | "PAID" | "STOPPED";
+
+const FILTERS: { key: Filter; label: string; match: (r: AdminRow) => boolean }[] = [
+  { key: "ALL", label: "すべて", match: () => true },
+  { key: "PENDING", label: "承認待ち", match: (r) => r.status === "PENDING" || r.status === "AWAITING_PAYMENT" },
+  { key: "DRAFT", label: "未提出", match: (r) => r.status === "DRAFT" },
+  { key: "APPROVED", label: "承認済み", match: (r) => r.status === "APPROVED" },
+  { key: "PAID", label: "課金中", match: (r) => r.paymentStatus === "PAID" },
+  { key: "STOPPED", label: "停止・非承認", match: (r) => r.status === "SUSPENDED" || r.status === "REJECTED" },
+];
+
 function Badge({ map, value }: { map: typeof STATUS; value: string }) {
   const s = map[value] ?? { label: value, cls: "bg-[var(--line)] text-[var(--ink-2)]" };
   // 管理画面のバッジは小さく角丸4px（表の行の高さを増やさないため）
@@ -86,6 +107,10 @@ function Badge({ map, value }: { map: typeof STATUS; value: string }) {
 export function AdminTable({ rows }: { rows: AdminRow[] }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
+  // ⚠️ 承認待ちが1件でもあれば、開いた瞬間そこを出す（探させない）
+  const [filter, setFilter] = useState<Filter>(() =>
+    rows.some((r) => r.status === "PENDING" || r.status === "AWAITING_PAYMENT") ? "PENDING" : "ALL"
+  );
   const [pending, startTransition] = useTransition();
   const current = rows.find((r) => r.id === openId) ?? null;
 
@@ -137,16 +162,61 @@ export function AdminTable({ rows }: { rows: AdminRow[] }) {
     setOpenId(null);
   }
 
-  const allIds = rows.map((r) => r.id);
-  const allChecked = selected.length > 0 && selected.length === allIds.length;
+  const counts = Object.fromEntries(
+    FILTERS.map((f) => [f.key, rows.filter(f.match).length])
+  ) as Record<Filter, number>;
+  const activeFilter = FILTERS.find((f) => f.key === filter) ?? FILTERS[0];
+  const visible = rows.filter(activeFilter.match);
+
+  // ⚠️ 「すべて選択」は**いま見えている行だけ**。絞り込んだのに裏で221社に
+  //    チェックが入っていると、一括メールの宛先を取り違える。
+  const allIds = visible.map((r) => r.id);
+  const allChecked = allIds.length > 0 && allIds.every((id) => selected.includes(id));
   const selectedRows = rows.filter((r) => selected.includes(r.id));
 
   return (
     <>
+      {/* 状態で絞る。⚠️ 件数を必ず出す。0件なら「いま対応するものは無い」と分かる */}
+      <div className="flex flex-wrap items-center gap-2">
+        {FILTERS.map((f) => {
+          const n = counts[f.key];
+          const on = filter === f.key;
+          // ⚠️ 承認待ちだけ色を変える。ここが0でないときは、いちばんに目に入るべき
+          const urgent = f.key === "PENDING" && n > 0;
+          return (
+            <button
+              key={f.key}
+              type="button"
+              onClick={() => setFilter(f.key)}
+              className={`rounded-full border px-3.5 py-1.5 text-[12px] font-medium transition ${
+                on
+                  ? "border-[var(--green-d)] bg-[var(--green-d)] text-white"
+                  : urgent
+                    ? "border-[var(--amber)] bg-[var(--amber-soft)] text-[var(--amber-ink)] hover:border-[var(--amber-ink)]"
+                    : n === 0
+                      ? "border-[#E3E6E8] bg-white text-[var(--muted)]"
+                      : "border-[#E3E6E8] bg-white text-[var(--ink-2)] hover:border-[var(--green-d)]"
+              }`}
+            >
+              {f.label}
+              <span className={`ml-1.5 tabular-nums ${on ? "opacity-80" : "opacity-70"}`}>{n}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* ⚠️ 承認待ちが0でも黙らない。「探したけど見つからない」を無くす */}
+      {filter === "PENDING" && counts.PENDING === 0 ? (
+        <p className="rounded-[6px] border border-[var(--green)] bg-[var(--green-soft)] px-4 py-2.5 text-[12px] font-medium text-[var(--green-d)]">
+          いま承認を待っている会員はありません。
+        </p>
+      ) : null}
+
       {/* 一括操作（選んだ会員へメール／CSV書き出し） */}
       <div className="flex flex-wrap items-center gap-3 rounded-[6px] border border-[#E3E6E8] bg-white px-4 py-3">
         <span className="text-[13px] font-bold text-[var(--ink)]">
-          会員 {rows.length} 社
+          {activeFilter.label} {visible.length} 社
+          <span className="ml-2 text-[12px] font-normal text-[var(--muted)]">／ 全 {rows.length} 社</span>
           {selected.length > 0 ? (
             <span className="ml-2 text-[var(--green-d)]">{selected.length} 社を選択中</span>
           ) : null}
@@ -194,15 +264,23 @@ export function AdminTable({ rows }: { rows: AdminRow[] }) {
             </tr>
           </thead>
           <tbody>
-            {rows.length === 0 ? (
+            {visible.length === 0 ? (
               <tr>
                 <td colSpan={10} className="px-3 py-8 text-center text-[var(--muted)]">
-                  審査対象の会員はまだありません。
+                  {rows.length === 0
+                    ? "会員はまだ1社もありません。"
+                    : `「${activeFilter.label}」に当てはまる会員はいません。`}
                 </td>
               </tr>
             ) : (
-              rows.map((m) => (
-                <tr key={m.id} className={aTr}>
+              visible.map((m) => (
+                <tr
+                  key={m.id}
+                  className={`${aTr} ${
+                    // ⚠️ 課金中は行の左に金の線。221社の中の2社を、目で拾えるようにする
+                    m.paymentStatus === "PAID" ? "bg-[#FFFDF6] shadow-[inset_3px_0_0_0_var(--gold-d)]" : ""
+                  }`}
+                >
                   <td className={aTd}>
                     <input
                       type="checkbox"
@@ -226,6 +304,16 @@ export function AdminTable({ rows }: { rows: AdminRow[] }) {
                     </button>
                     <div className="text-[12px] text-[var(--ink-2)]">
                       {m.name || `（未入力）${m.contactEmail !== "—" ? ` ${m.contactEmail}` : ""}`}
+                      {m.paymentStatus === "PAID" ? (
+                        <span className="ml-1.5 inline-flex items-center whitespace-nowrap rounded bg-[#F7EED9] px-1.5 py-0.5 text-[10px] font-bold text-[var(--gold-d)]">
+                          ¥ 課金中
+                        </span>
+                      ) : null}
+                      {m.status === "PENDING" || m.status === "AWAITING_PAYMENT" ? (
+                        <span className="ml-1.5 inline-flex items-center whitespace-nowrap rounded bg-[var(--amber-soft)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--amber-ink)]">
+                          承認待ち
+                        </span>
+                      ) : null}
                     </div>
                     <div className="text-[11px] text-[var(--muted)]">
                       {m.categoryL1}
@@ -267,7 +355,12 @@ export function AdminTable({ rows }: { rows: AdminRow[] }) {
                     <Badge map={STATUS} value={m.status} />
                   </td>
                   <td className={aTd}>
-                    <Badge map={PAYMENT} value={m.paymentStatus} />
+                    {/* ⚠️ 無料（219社）はバッジを出さない。全員が主張すると課金中2社が埋もれる */}
+                    {m.paymentStatus === "FREE" ? (
+                      <span className="text-[var(--muted)]">—</span>
+                    ) : (
+                      <Badge map={PAYMENT} value={m.paymentStatus} />
+                    )}
                   </td>
                   <td className={aTd}>
                     {/* 事務局CRM（Phase 11）＝対応履歴・担当・次にやること */}
