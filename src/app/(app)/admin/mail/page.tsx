@@ -4,6 +4,8 @@
 //    少人数向けで、まとまった相手には使えなかった。
 // ⚠️ 送信そのものは既存の `EmailJob`（中断しても再開・二重送信しない）に載せている。
 import { redirect } from "next/navigation";
+import Link from "next/link";
+import { btn } from "@/lib/ui";
 import { getSessionUser, isAdminRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { countSegments } from "@/lib/mail-segment";
@@ -70,6 +72,21 @@ export default async function AdminMailPage() {
               出てきた署名シークレットを環境変数に入れてください。
             </p>
           ) : null}
+        </div>
+      </div>
+
+      {/* ⚠️ 会員ではない相手への案内メールは別の画面・別の送信ドメイン（2026-12-02）。
+          ここから行けないと、作っても誰も気づかない。 */}
+      <div className={`${aCard} mt-3`}>
+        <div className={`${aCardBody} flex flex-wrap items-center justify-between gap-3`}>
+          <p className={aNote}>
+            会員ではない相手（過去に商談会・サミットのご案内をお送りした名簿）へは、
+            <strong className="text-[var(--ink)]">1件ずつ文面を変えた案内メール</strong>を別の画面から送ります。
+            送信元も分けてあります（<code>news.food-japan-summit.jp</code>）。
+          </p>
+          <Link href="/admin/mail/outreach" className={btn("secondary", "sm")}>
+            案内メールの配信へ
+          </Link>
         </div>
       </div>
 

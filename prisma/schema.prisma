@@ -2597,3 +2597,78 @@ model SummitSpeaker {
   @@index([tenantId, memberId])
   @@map("summit_speakers")
 }
+
+/// 【案内メールの配信（キャンペーン）】2026-12-02。
+///
+/// ⚠️⚠️ **ここに入るのは NAKAMA の会員ではない。** 過去に商談会のご案内を送った名簿であって、
+///    会員名簿ではない。`Member` を作ってはいけない（会員数・課金・検索が狂う）。
+/// ⚠️⚠️ **1日に送る数を必ず絞る（`dailyLimit`）。** 送信ドメイン
+///    `news.food-japan-summit.jp` は 2026-12-01 に作ったばかりで、受信側に実績が無い。
+///    いきなり数千通出すと迷惑メール判定され、以後は何を送っても届かなくなる。
+/// ⚠️ 送るかどうかの最終判断は `MailSuppression`（全キャンペーン横断）。この表の
+///    `status` が pending でも、停止リストに載っていれば送らない。
+model Outreach {
+  id       String @id @default(cuid())
+  tenantId String @map("tenant_id")
+
+  /// 画面に出す名前（例「宮崎・商談会にお誘いした方へ」）
+  name String
+  note String?
+
+  /// draft=まだ送らない / sending=日次で送る / paused=止めている / done=送り終えた
+  /// ⚠️ 既定は draft。作っただけで勝手に飛ばない。
+  status String @default("draft")
+
+  /// 1日に送る上限。⚠️ 立ち上げ直後は 50 から始めて、バウンス率を見ながら上げる。
+  dailyLimit Int @default(50) @map("daily_limit")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  recipients OutreachRecipient[]
+
+  @@index([tenantId, createdAt])
+  @@index([status])
+  @@map("outreaches")
+}
+
+/// 【案内メールの宛先1件】2026-12-02。
+///
+/// ⚠️⚠️ **件名と本文は1件ずつ違う。** 相手の仕事に触れた文面を1件ずつ作ってあるので、
+///    共通テンプレート＋差し込みではなく、作った文章をそのまま持つ。
+/// ⚠️ `email` は小文字に正規化して入れる（`normalizeEmail`）。
+/// ⚠️ 送信済みの行は二度と送らない。再開位置はカウンタではなく **この表の status** で決める。
+model OutreachRecipient {
+  id         String   @id @default(cuid())
+  outreachId String   @map("outreach_id")
+  outreach   Outreach @relation(fields: [outreachId], references: [id], onDelete: Cascade)
+
+  email String
+
+  company  String?
+  pref     String?
+  city     String?
+  industry String?
+
+  /// 送る順番の組。"A"=商談会にお誘いした方 / "B"=それ以外の宮崎のご案内先。Aから送る。
+  batch String @default("A")
+
+  subject String
+  body    String
+
+  /// pending=まだ / sent=送った / failed=失敗 / skipped=送らない（停止リスト等）
+  status String @default("pending")
+  /// skipped / failed の理由（suppressed・invalid・エラー本文）
+  reason String?
+
+  sentAt DateTime? @map("sent_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  /// ⚠️ 同じキャンペーンで同じ相手に二度入れない
+  @@unique([outreachId, email])
+  @@index([outreachId, status, batch])
+  @@index([email])
+  @@map("outreach_recipients")
+}

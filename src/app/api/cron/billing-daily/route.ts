@@ -16,6 +16,8 @@ import {
 } from "@/lib/contact-credits";
 import { isUnreadRefundDue } from "@/lib/billing-core";
 import { resumeStaleEmailJobs } from "@/lib/email-job";
+// ⚠️ 案内メールは1日1回・上限まで送って止まる（2026-12-02）。ここが続きを送る唯一の経路。
+import { runDailyOutreach } from "@/lib/outreach";
 import { getMemberUserEmails } from "@/lib/member";
 import {
   notifyPromotionEnding,
@@ -274,6 +276,12 @@ export async function GET(req: NextRequest) {
 
   // 一括メールの送りかけ（応答後の処理が途中で止まったもの）を引き取って続きを送る
   summary.resumedEmailJobs = await resumeStaleEmailJobs();
+
+  // ⚠️⚠️ 送信中（status="sending"）の案内メールだけ、その日の上限まで送る。
+  //    下書き・停止中は何もしない。ここで送りすぎるとドメインの評価が落ちる。
+  const outreach = await runDailyOutreach();
+  summary.outreachSent = outreach.sent;
+  summary.outreachFailed = outreach.failed;
 
   return Response.json({ ok: true, at: now.toISOString(), ...summary });
 }

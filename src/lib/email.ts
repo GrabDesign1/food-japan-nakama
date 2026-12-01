@@ -1386,3 +1386,62 @@ export async function notifyShopOrderShipped(params: {
     `,
   });
 }
+
+// ── 案内メール（会員ではない相手への一斉送信）────────────────────────
+//
+// ⚠️⚠️ **送信元ドメインを会員向けと分ける。** 会員のログイン認証メールは
+//    grab-design.com から出ている。見ず知らずの相手への一斉送信で迷惑メール報告が増えると
+//    そのドメインの評価が落ち、**会員がログインできなくなる**。
+//    案内専用の `news.food-japan-summit.jp`（2026-12-01 に Resend で認証）から出す。
+// ⚠️⚠️ **返信先は必ず実在する受信箱にする。** 送信元のサブドメインには MX が無いので、
+//    Reply-To を付けないと「このメールにご返信ください」と書いてあるのに返信が宛先不明になる。
+// ⚠️ 本文には差出人の氏名・住所・配信停止の方法がすでに入っている（`outreach-compose.ts`）。
+//    ここで footer を足すと二重になるので足さない。
+
+/** 案内メールの送信元。⚠️ 会員向けの `EMAIL_FROM` と同じにしないこと */
+const OUTREACH_FROM =
+  process.env.OUTREACH_EMAIL_FROM ||
+  "FOOD JAPAN SUMMIT 実行委員会 <info@news.food-japan-summit.jp>";
+
+/** 返信先。⚠️ 公開済みの問い合わせ先と同じにする（サイトの会社概要と一致） */
+const OUTREACH_REPLY_TO = process.env.OUTREACH_REPLY_TO || "info@grab-design.com";
+
+/**
+ * 案内メールを1通送る。送れたら Resend のメッセージIDを返す。
+ * ⚠️ 失敗は例外で返す（呼び出し側が1件ずつ failed として記録するため）。
+ */
+export async function sendOutreachEmail(params: {
+  to: string;
+  subject: string;
+  /** 完成した本文（配信停止URLまで差し替え済みのプレーンテキスト） */
+  body: string;
+  /** 本文中の配信停止URL。List-Unsubscribe ヘッダーにも同じものを入れる */
+  unsubUrl: string;
+}): Promise<string | null> {
+  const bodyHtml = esc(params.body).replace(/\n/g, "<br>");
+  const html = `
+    <div style="font-family:sans-serif;line-height:1.9;color:#141414">
+      <p style="font-size:12px;color:#7c8899;margin:0 0 12px">＜広告＞</p>
+      <div style="font-size:14px">${bodyHtml}</div>
+    </div>`;
+
+  if (!resend) {
+    console.log(`[outreach] RESEND_API_KEY 未設定のため送信スキップ: ${params.subject} -> ${params.to}`);
+    return null;
+  }
+
+  const { data, error } = await resend.emails.send({
+    from: OUTREACH_FROM,
+    to: [params.to],
+    replyTo: OUTREACH_REPLY_TO,
+    subject: params.subject,
+    html,
+    text: params.body,
+    headers: {
+      "List-Unsubscribe": `<${params.unsubUrl}>`,
+      "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+    },
+  });
+  if (error) throw new Error(`${error.name}: ${error.message}`);
+  return data?.id ?? null;
+}

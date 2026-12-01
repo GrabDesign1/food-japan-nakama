@@ -1,0 +1,359 @@
+/**
+ * 【案内メールの件名・本文を1件ずつ組み立てる】2026-12-02。
+ *
+ * ⚠️⚠️ **相手の仕事を推測で書かない。** 根拠は2つだけ。
+ *    (1) 名簿の「業種」欄　(2) 会社名が自分で名乗っている語（「〇〇製茶」「〇〇水産」）。
+ *    どちらも無い相手には、仕事に踏み込まず控えめに書く。間違った決めつけを送るより、
+ *    何も言わないほうが失礼にならない。
+ * ⚠️⚠️ 由来で言い回しを変える。業種欄＝「拝見し」、会社名から＝「伺い」。
+ *    会社名からの読み取りは当て推量なので、断定の強さを落とす。
+ * ⚠️⚠️ **勧誘を含むので特定電子メール法上は「広告」。** 送信者の氏名・住所・配信停止の
+ *    方法を本文に必ず入れる（第4条）。`{UNSUB}` は送信時に実URLへ差し替える。
+ *
+ * ⚠️ このファイルは prisma にも環境変数にも触らない（vitest から直に呼ぶため）。
+ *    DBを触る処理は `outreach.ts` 側。
+ */
+
+/** 送る組。A＝11/17宮崎の商談会にお誘いした方 / B＝それ以外の宮崎のご案内先 */
+export type Batch = "A" | "B";
+
+export type Row = {
+  company?: string | null;
+  person?: string | null;
+  industry?: string | null;
+  pref?: string | null;
+  city?: string | null;
+};
+
+const ROLE = /(ご担当者様|ご担当者|担当者様|御中|様)$/;
+
+const ROLEWORDS = [
+  "営業・販路開拓", "営業・商品開発", "営業・販売", "製造・販売", "商品企画", "販路開拓",
+  "営業部", "営業課", "営業", "販売", "購買", "広報", "商品開発", "企画", "代表取締役", "代表",
+  "店主", "工場長", "事業部", "精肉・販売", "精肉", "通販", "直売所", "工房",
+];
+
+const TITLE_SPLIT =
+  /(代表取締役|代表者|専務取締役|常務取締役|取締役|専務|常務|部長|課長|工場長|店長|店主|社長|代表)/;
+
+const TRIM_CHARS = "　 ・/|,、";
+
+/** 法人格だけの文字列。⚠️ これだけ残っても会社名にならない */
+const CORP_FORMS = new Set([
+  "株式会社", "有限会社", "合同会社", "合名会社", "合資会社", "一般社団法人", "一般財団法人",
+  "公益社団法人", "公益財団法人", "農事組合法人", "協同組合", "企業組合", "医療法人", "社会福祉法人",
+]);
+
+function trimEdges(s: string): string {
+  let out = s;
+  while (out.length > 0 && TRIM_CHARS.includes(out[0])) out = out.slice(1);
+  while (out.length > 0 && TRIM_CHARS.includes(out[out.length - 1])) out = out.slice(0, -1);
+  return out.trim();
+}
+
+/**
+ * 会社名から、役職・担当者名・敬称を落とす。
+ * ⚠️ 名簿には人名が会社名にくっついた行が多い（「株式会社九州築地代表取締役 築地加代子」）。
+ *    そのまま件名に出すと、知らない人の個人名が件名に載る。
+ */
+export function cleanCompany(raw?: string | null, person?: string | null): string {
+  let s = (raw ?? "").trim();
+  if (!s) return "";
+
+  // 役職語より後ろは会社名ではない
+  s = s.split(TITLE_SPLIT)[0].trim();
+
+  for (let i = 0; i < 4; i++) {
+    let s2 = s.replace(ROLE, "").trim();
+    for (const w of ROLEWORDS) if (s2.endsWith(w)) s2 = s2.slice(0, -w.length).trim();
+    s2 = trimEdges(s2);
+    if (s2 === s) break;
+    s = s2;
+  }
+
+  // お名前欄の氏名が末尾にくっついていたら落とす
+  // ⚠️⚠️ **落とした結果が「有限会社」だけになるなら、落とさない。**
+  //    「有限会社のざき」＋ お名前「のざき」のような行で社名が消えてしまい、
+  //    宛名が「有限会社／のざき 様」と割れる（2026-12-01 の下書きで実際に起きた）。
+  const p = (person ?? "").trim();
+  if (p) {
+    for (const cand of new Set([p, p.replace(/ /g, ""), p.replace(/　/g, "")])) {
+      if (cand.length >= 2 && s.endsWith(cand) && s.length > cand.length) {
+        const rest = trimEdges(s.slice(0, -cand.length));
+        if (rest && !CORP_FORMS.has(rest)) s = rest;
+      }
+    }
+  }
+  return trimEdges(s);
+}
+
+/** 会社名が名乗っている語 → 仕事の言い方。⚠️ 上から順に当てるので、細かいものを先に置く */
+const NAME_HINTS: [RegExp, string][] = [
+  [/こめ酢|米酢|酢造|黒酢|お酢/, "お酢づくり"],
+  [/味噌|みそ|醤油|しょうゆ|糀|麹/, "発酵と調味料づくり"],
+  [/酒造|醸造|蔵元|酒店|酒販/, "酒づくり"],
+  [/製茶|茶園|茶舗|お茶|茶業/, "お茶づくり"],
+  [/水産|漁業|鮮魚|海産/, "魚と加工品の仕事"],
+  [/養鶏|ブロイラー|鶏|とり/, "鶏の仕事"],
+  [/養豚|豚|ポーク/, "養豚"],
+  [/牧場|畜産|和牛|精肉|食肉|ミート/, "畜産とお肉の仕事"],
+  [/椎茸|しいたけ|きのこ|茸/, "きのこづくり"],
+  [/農園|ファーム|農場|農産|農業|青果/, "農産物づくり"],
+  [/製菓|菓子|スイーツ|洋菓子|和菓子/, "お菓子づくり"],
+  [/ベーカリー|パン/, "パンづくり"],
+  [/製麺|麺|そば|うどん|ラーメン/, "麺づくり"],
+  [/乳業|牧舎|チーズ/, "乳製品づくり"],
+  [/蜂蜜|はちみつ|養蜂/, "養蜂と蜂蜜づくり"],
+  [/みかん|柑橘|ゆず|柚子|マンゴー|いちご|苺|ぶどう|果樹|フルーツ/, "果物づくり"],
+  [/海苔|のり/, "海苔づくり"],
+  [/珈琲|コーヒー|ロースター/, "珈琲の仕事"],
+  [/豆腐|とうふ/, "豆腐づくり"],
+  [/漬物|つけもの|たくあん|キムチ/, "漬物づくり"],
+  [/佃煮|つくだ煮/, "佃煮づくり"],
+  [/乾物|干物|ひもの/, "乾物づくり"],
+  [/ジェラート|アイス|氷菓/, "冷菓づくり"],
+  [/塩|製塩/, "塩づくり"],
+  [/油|オイル|オリーブ/, "油の仕事"],
+  [/卵|たまご|タマゴ/, "卵の仕事"],
+  [/米|こめ|精米/, "お米づくり"],
+  [/食品|フーズ|食産|製造所|加工/, "食品づくり"],
+];
+
+/** 業種欄の言い回しを、人に向けた言い方へ直す */
+const INDUSTRY_WORDS: Record<string, string> = {
+  食品製造: "食品づくり", "菓子・食品製造": "お菓子と食品づくり", 食品メーカー: "食品づくり",
+  菓子: "お菓子づくり", "農業・青果": "青果づくり", 農業: "農業", 農業法人: "農産物づくり",
+  野菜: "野菜づくり", "畜産・食肉": "畜産とお肉の仕事", 養豚: "養豚", 豚: "養豚",
+  茶: "お茶づくり", 水産: "水産の仕事", 水産加工: "水産加工", "水産・水産加工": "魚と加工品の仕事",
+  "漁業・養殖・水産加工": "漁業と水産加工", 酒蔵: "酒づくり", 酒造: "酒づくり",
+  "酒造・飲料": "酒と飲料づくり", 酒類: "酒づくり", 日本酒: "日本酒づくり", 焼酎: "焼酎づくり",
+  ワイン: "ワインづくり", ビール醸造: "ビール醸造", 製麺: "麺づくり", 惣菜: "惣菜づくり",
+  乳業: "乳製品づくり", パン: "パンづくり", 食品: "食品の仕事",
+  "小売・流通": "食品を売り場へ届けるお仕事", 飲食: "お店の仕事", フレンチ: "お店の仕事",
+  イタリアン: "お店の仕事", "宿泊・観光": "宿と地域のお仕事", 宿泊: "宿のお仕事",
+  "酒造（日本酒）": "日本酒づくり",
+};
+
+/** 中身の無い業種欄。⚠️ そのまま文章に出すと「不明づくり」のような文になる */
+const VAGUE_INDUSTRY = new Set(["不明", "未確認", "その他", "業種詳細未分類", "", "メール", "要確認"]);
+
+/** 漠然としすぎて相手に響かない業種。会社名から読めるならそちらを優先する */
+const BROAD_INDUSTRY = new Set([
+  "食品製造", "菓子・食品製造", "食品メーカー", "食品", "その他", "農業", "食品の仕事", "食品づくり",
+]);
+
+/**
+ * ⚠️⚠️ **地名の欄に入っている「地域未確認」は地名ではない。**
+ *    名簿の取り込み時に入った目印なので、そのまま使うと
+ *    「地域未確認で食にまつわるお仕事をされていると伺い」という文面が
+ *    数千通飛ぶ（2026-12-01 の下書きで実際に 1,972 件そうなっていた）。
+ */
+const VAGUE_PLACE = new Set(["地域未確認", "不明", "未確認", "要確認", "その他", "-", "—"]);
+
+export type WorkSource = "industry" | "name" | null;
+
+/**
+ * 仕事の言い方と、その由来を返す。
+ * 由来 industry＝名簿にそう書いてある（「拝見し」と言える）。
+ * 由来 name＝会社名からの読み取り（「伺い」にとどめる）。
+ */
+export function workPhrase(row: Row): { word: string | null; source: WorkSource } {
+  const company = cleanCompany(row.company, row.person);
+  const industryRaw = (row.industry ?? "").trim();
+
+  // 「農業法人（ぶどう）」のような書き方は、括弧の中が本体
+  const m = /^農業法人[（(](.+?)[）)]$/.exec(industryRaw);
+  if (m) {
+    const inner = m[1].trim();
+    const word = /(づくり|生産|加工)$/.test(inner) ? inner : `${inner}づくり`;
+    return { word, source: "industry" };
+  }
+
+  if (BROAD_INDUSTRY.has(industryRaw)) {
+    for (const [pat, w] of NAME_HINTS) if (pat.test(company)) return { word: w, source: "name" };
+  }
+
+  if (industryRaw && !VAGUE_INDUSTRY.has(industryRaw)) {
+    if (INDUSTRY_WORDS[industryRaw]) return { word: INDUSTRY_WORDS[industryRaw], source: "industry" };
+
+    let t = industryRaw.replace(/^(株式会社|有限会社|合同会社|農事組合法人)/, "").trim();
+    t = t.replace(/;/g, "・").replace(/\|/g, "・").replace(/ {2}/g, " ").trim();
+
+    // ⚠️ 業種欄の括弧が会社名と同じことを繰り返している行がある
+    //    （「養豚（観音池ポーク）・加工」＋ 会社名「観音池ポーク」）。重複は落とす。
+    for (const inner of [...t.matchAll(/[（(]([^（）()]+)[）)]/g)].map((x) => x[1])) {
+      if (inner && company.includes(inner)) {
+        t = trimEdges(t.replace(new RegExp(`[（(]${escapeRe(inner)}[）)]`), ""));
+      }
+    }
+
+    // 業種欄に会社名がそのまま入っている行は使わない
+    const looksLikeCompanyName =
+      !!company && (t.startsWith(company.slice(0, 4)) || t.includes("株式会社") || t.includes("有限会社"));
+    if (t && !looksLikeCompanyName && t.length <= 26) return { word: t, source: "industry" };
+  }
+
+  for (const [pat, w] of NAME_HINTS) if (pat.test(company)) return { word: w, source: "name" };
+  return { word: null, source: null };
+}
+
+function escapeRe(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * 件名・本文に出す地名を1つ決める。市町村があればそちら、無ければ県。
+ * ⚠️ 市町村欄に住所がまるごと入っている行がある（「宮崎県宮崎市橘通西4-6-7」）。
+ *    番地まで件名に出さない。市区町村までで切る。
+ */
+export function place(pref?: string | null, city?: string | null): string | null {
+  const p = (pref ?? "").trim();
+  let c = (city ?? "").trim();
+
+  if (VAGUE_PLACE.has(c)) c = "";
+  if (c) {
+    if (p && c.startsWith(p)) c = c.slice(p.length).trim();
+    const m = /([一-龥ぁ-んァ-ヶ]{2,8}?[市区町村])/.exec(c);
+    if (m) c = m[1];
+    else if (/[0-9０-９\-－丁目番地]/.test(c)) c = "";
+    if (c.length < 2) c = "";
+  }
+
+  const pp = VAGUE_PLACE.has(p) ? "" : p;
+  return c || pp || null;
+}
+
+/** 件名の上限。⚠️ これを超えると受信箱で切れて、肝心の社名が見えない */
+export const SUBJECT_MAX = 42;
+
+/**
+ * 件名を作る。⚠️ **長すぎるときは切り捨てず、語順を変えて収める。**
+ *    途中で切れた件名は、それだけで読まれない。
+ */
+export function subject(row: Row): string {
+  const nm = cleanCompany(row.company, row.person);
+  const { word } = workPhrase(row);
+  const pl = place(row.pref, row.city);
+
+  if (!nm) {
+    if (word && pl) return `${pl}の${word}を、仲間マルシェと卸の売り場へ`;
+    if (word) return `${word}を、仲間マルシェと卸の売り場へ`;
+    if (pl) return `${pl}の食を、仲間マルシェと卸の売り場へ｜FOOD JAPAN NAKAMA`;
+    return "仲間マルシェと卸の「売りたい」のご案内｜FOOD JAPAN NAKAMA";
+  }
+
+  const cands: string[] = [];
+  if (word && pl) cands.push(`${nm}様の${word}を、仲間マルシェと卸の売り場へ｜${pl}`);
+  if (word) cands.push(`${nm}様の${word}を、仲間マルシェと卸の売り場へ`);
+  if (word) cands.push(`${word}を、仲間マルシェと卸の売り場へ｜${nm}様`);
+  if (pl) cands.push(`${nm}様へ｜${pl}の食を、仲間マルシェと卸の売り場へ`);
+  cands.push(`${nm}様へ｜仲間マルシェと卸の「売りたい」のご案内`);
+  cands.push(`仲間マルシェと卸の「売りたい」のご案内｜${nm}様`);
+
+  for (const c of cands) if (c.length <= SUBJECT_MAX) return c;
+  return cands[cands.length - 1];
+}
+
+/**
+ * ⚠️⚠️ **特定電子メール法 第4条の表示。** 送信者の氏名・住所・配信停止の方法。
+ *    住所を書かないと違反になる。会社ページの住所と必ず同じにすること
+ *    （`src/app/(public)/company/page.tsx`）。
+ */
+const SIGNATURE = `FOOD JAPAN SUMMIT 実行委員長
+株式会社グラブデザイン　梅原 卓也
+〒102-0073 東京都千代田区九段北1丁目2-1
+https://www.grab-design.com/aboutus/`;
+
+/**
+ * ⚠️⚠️ **ここに書いてよいのは、確かめられることだけ。**
+ *    2026-12-01 の下書きには「紀ノ國屋やベイシアのような買い手も見ています」と書いていたが、
+ *    その2社が宮崎の商談会に来ていた事実を確認できなかったので外した。
+ *    確かめていない社名を数千通に書かない。
+ */
+const OFFER = `■ 仲間マルシェ ── お客様へ直接
+　つくり手から消費者へ、そのまま買っていただける売り場です。
+　育て方や背景、食べ方まで書けるので、店頭では伝えきれないことが伝わります。
+
+■ 売りたい ── 小売・流通・飲食のバイヤーへ
+　卸の条件（ロット・価格帯・出荷の目安）を添えて、1品から出せます。
+　サミットでつながった小売・流通・飲食の方に見ていただく場です。
+
+会員登録・商品の掲載・案件の閲覧は無料です。カードの登録も要りません。
+売れたときだけ手数料をいただきます（マルシェ15%・卸10%）。
+
+▼ 会員登録　　　https://nakama.food-japan-summit.jp/signup
+▼ 仲間マルシェ　https://nakama.food-japan-summit.jp/
+▼ 利用料金　　　https://nakama.food-japan-summit.jp/pricing`;
+
+/** 本文に差し込む配信停止URLの目印。⚠️ 送信の直前に実URLへ置き換える */
+export const UNSUB_PLACEHOLDER = "{UNSUB}";
+
+/**
+ * 本文を作る。
+ * ⚠️⚠️ **A と B で冒頭を変える。** B は 11/17 の商談会にお誘いしていない。
+ *    送っていないご案内を「お送りしていました」と書くと、最初の2行で嘘になる。
+ */
+export function body(row: Row, batch: Batch): string {
+  const nm = cleanCompany(row.company, row.person);
+  const { word, source } = workPhrase(row);
+  const pl = place(row.pref, row.city);
+
+  let pn = (row.person ?? "").trim();
+  const flat = (x: string) => x.replace(/[\s　]/g, "");
+  // ⚠️ 会社名と同じ文字列を「様」付きでもう一度出さない（宛名が二重になる）
+  if (pn && nm && (flat(pn) === flat(nm) || (flat(nm).endsWith(flat(pn)) && flat(pn).length >= 2))) pn = "";
+
+  const atena = pn ? `${pn} 様` : "ご担当者様";
+  const head = nm ? `${nm}\n${atena}` : atena;
+
+  let lead: string;
+  if (word && source === "industry" && pl) lead = `${pl}で${word}に取り組んでいらっしゃることを拝見し、ご連絡しました。`;
+  else if (word && source === "industry") lead = `${word}に取り組んでいらっしゃることを拝見し、ご連絡しました。`;
+  else if (word && pl) lead = `${pl}で${word}をされていると伺い、ご連絡しました。`;
+  else if (word) lead = `${word}をされていると伺い、ご連絡しました。`;
+  else if (pl) lead = `${pl}で食にまつわるお仕事をされていると伺い、ご連絡しました。`;
+  else lead = "食にまつわるお仕事をされていると伺い、ご連絡しました。";
+
+  const intro =
+    batch === "A"
+      ? `11月17日に宮崎で開いた商談会のご案内をお送りしていました。その節はありがとうございました。`
+      : `以前、宮崎で開く FOOD JAPAN SUMMIT のご案内をお送りしておりました。`;
+
+  const bridge =
+    batch === "A"
+      ? `商談会は一日で終わってしまいます。
+せっかく知ったつくり手の方とのご縁が、その日限りで途切れてしまうのが
+ずっともったいないと思っていました。`
+      // ⚠️ B には旅館・小売・飲食など「つくり手」でない相手が多い。
+      //    A と同じ「つくり手の方との」を付けると、相手の仕事を取り違えた文になる。
+      : `サミットは会期が終われば閉じてしまいます。
+せっかく生まれたご縁が、そこで途切れてしまうのが
+ずっともったいないと思っていました。`;
+
+  return `${head}
+
+FOOD JAPAN SUMMIT 実行委員会、株式会社グラブデザインの梅原卓也です。
+${intro}
+
+${lead}
+
+${bridge}
+会期のあとも、つくり手と買い手が続けて出会える場として
+「FOOD JAPAN NAKAMA」をつくりました。出していただける場所が2つあります。
+
+${OFFER}
+
+まず1品だけ、載せてみていただけませんか。
+写真とひとことがあれば出せます。ご不明な点はこのメールにご返信ください。
+
+${SIGNATURE}
+───────────────
+今後のご案内が不要でしたら、このメールにご返信いただくか、
+下記からお手続きください。以後お送りしません。
+${UNSUB_PLACEHOLDER}`;
+}
+
+/** 1件分の下書き */
+export function compose(row: Row, batch: Batch): { subject: string; body: string } {
+  return { subject: subject(row), body: body(row, batch) };
+}

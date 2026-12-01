@@ -1,0 +1,223 @@
+/**
+ * 【案内メールの配信】DB・送信に触る側。判断の計算は `outreach-core.ts`（テストあり）。
+ *
+ * ⚠️⚠️ **ここに入っているのは NAKAMA の会員ではない。** 過去に商談会・サミットのご案内を
+ *    送った名簿。`Member` を作らないこと（会員数・課金・検索がすべて狂う）。
+ * ⚠️⚠️ **送るかどうかの最終判断は送信の直前に行う。** 名簿を作ってから送り終わるまで
+ *    何日もかかるので、その間に「止めて」を押した人が必ず出る。
+ */
+import { prisma } from "@/lib/db";
+import { normalizeEmail } from "@/lib/mail-unsub-core";
+import { unsubUrlFor } from "@/lib/mail-unsub";
+import { sendOutreachEmail } from "@/lib/email";
+import { fillUnsub, isSendableEmail, pickSendable, type Progress } from "@/lib/outreach-core";
+
+export type ImportRow = {
+  email: string;
+  company?: string | null;
+  pref?: string | null;
+  city?: string | null;
+  industry?: string | null;
+  batch: "A" | "B";
+  subject: string;
+  body: string;
+};
+
+/**
+ * 名簿を取り込む（何度流しても同じ結果になる）。
+ * ⚠️⚠️ **すでに送った行（status が pending でない）は書き換えない。** 送信済みを
+ *    pending に戻すと二重送信になるし、記録が実際に送った文面と食い違う。
+ * ⚠️ 5,666件ある。1件ずつ問い合わせると20分以上かかるので、
+ *    既存の照会は1回・新規はまとめて入れる。
+ */
+export async function importRecipients(
+  outreachId: string,
+  rows: ImportRow[]
+): Promise<{ created: number; updated: number; invalid: number }> {
+  let invalid = 0;
+  const clean: (ImportRow & { email: string })[] = [];
+  const seen = new Set<string>();
+  for (const r of rows) {
+    const email = normalizeEmail(r.email);
+    if (!isSendableEmail(email)) {
+      invalid++;
+      continue;
+    }
+    if (seen.has(email)) continue; // 同じ名簿の中の重複
+    seen.add(email);
+    clean.push({ ...r, email });
+  }
+
+  const existing = await prisma.outreachRecipient.findMany({
+    where: { outreachId },
+    select: { id: true, email: true, status: true, subject: true, body: true },
+  });
+  const byEmail = new Map(existing.map((e) => [e.email, e]));
+
+  const toCreate = clean.filter((r) => !byEmail.has(r.email));
+  let created = 0;
+  // ⚠️ まとめて入れる。1000件ずつに割る（1クエリのパラメータ数の上限に当たるため）
+  for (let i = 0; i < toCreate.length; i += 1000) {
+    const chunk = toCreate.slice(i, i + 1000).map((r) => ({
+      outreachId,
+      email: r.email,
+      company: r.company || null,
+      pref: r.pref || null,
+      city: r.city || null,
+      industry: r.industry || null,
+      batch: r.batch,
+      subject: r.subject,
+      body: r.body,
+    }));
+    const res = await prisma.outreachRecipient.createMany({ data: chunk, skipDuplicates: true });
+    created += res.count;
+  }
+
+  let updated = 0;
+  for (const r of clean) {
+    const e = byEmail.get(r.email);
+    if (!e || e.status !== "pending") continue;
+    if (e.subject === r.subject && e.body === r.body) continue; // 変わっていないなら触らない
+    await prisma.outreachRecipient.update({
+      where: { id: e.id },
+      data: {
+        company: r.company || null,
+        pref: r.pref || null,
+        city: r.city || null,
+        industry: r.industry || null,
+        batch: r.batch,
+        subject: r.subject,
+        body: r.body,
+      },
+    });
+    updated++;
+  }
+
+  return { created, updated, invalid };
+}
+
+/** 進み具合を数える。⚠️ カウンタ列を持たず、毎回この表を数える（ずれない） */
+export async function progressOf(outreachId: string): Promise<Progress> {
+  const rows = await prisma.outreachRecipient.groupBy({
+    by: ["status"],
+    where: { outreachId },
+    _count: { _all: true },
+  });
+  const n = (s: string) => rows.find((r) => r.status === s)?._count._all ?? 0;
+  const sent = n("sent");
+  const pending = n("pending");
+  const failed = n("failed");
+  const skipped = n("skipped");
+  return { total: sent + pending + failed + skipped, sent, pending, failed, skipped };
+}
+
+/**
+ * 今日の分を送る。戻り値＝実際に送れた件数。
+ *
+ * ⚠️⚠️ **1通送るごとに status を更新する。** 途中で落ちても、再開したときに
+ *    同じ人へもう一度送らないため。まとめて最後に更新してはいけない。
+ * ⚠️ status が "sending" のキャンペーンだけ送る。draft / paused は何もしない。
+ */
+export async function sendOutreachBatch(
+  outreachId: string,
+  limit: number
+): Promise<{ sent: number; failed: number; skipped: number }> {
+  const campaign = await prisma.outreach.findUnique({
+    where: { id: outreachId },
+    select: { id: true, status: true, dailyLimit: true },
+  });
+  if (!campaign || campaign.status !== "sending") return { sent: 0, failed: 0, skipped: 0 };
+
+  const cap = Math.max(0, Math.min(limit, campaign.dailyLimit));
+  if (cap === 0) return { sent: 0, failed: 0, skipped: 0 };
+
+  // ⚠️ 上限より多めに拾う。停止リストで落ちる分があるので、ちょうどだと今日の枠が埋まらない
+  const candidates = await prisma.outreachRecipient.findMany({
+    where: { outreachId, status: "pending" },
+    select: { id: true, email: true, batch: true, subject: true, body: true },
+    orderBy: [{ batch: "asc" }, { createdAt: "asc" }],
+    take: cap * 3 + 100,
+  });
+  if (candidates.length === 0) {
+    await prisma.outreach.update({ where: { id: outreachId }, data: { status: "done" } });
+    return { sent: 0, failed: 0, skipped: 0 };
+  }
+
+  // ⚠️⚠️ 送信の直前に、もう一度だけ停止リストを引く
+  const blockedRows = await prisma.mailSuppression.findMany({
+    where: { email: { in: [...new Set(candidates.map((c) => normalizeEmail(c.email)))] } },
+    select: { email: true },
+  });
+  const blocked = new Set(blockedRows.map((r) => r.email));
+
+  const { send, skip } = pickSendable(candidates, blocked, cap);
+
+  for (const s of skip) {
+    await prisma.outreachRecipient.update({
+      where: { id: s.id },
+      data: { status: "skipped", reason: s.reason },
+    });
+  }
+
+  let sent = 0;
+  let failed = 0;
+  for (const c of send) {
+    const row = candidates.find((x) => x.id === c.id);
+    if (!row) continue;
+
+    const url = unsubUrlFor(row.email);
+    const body = fillUnsub(row.body, url);
+    if (!body) {
+      // ⚠️ 配信停止リンクを入れられない本文は送らない（法律上も到達率の上でも危険）
+      await prisma.outreachRecipient.update({
+        where: { id: row.id },
+        data: { status: "failed", reason: "配信停止リンクの差し込みに失敗（本文に {UNSUB} が無い）" },
+      });
+      failed++;
+      continue;
+    }
+
+    try {
+      await sendOutreachEmail({ to: row.email, subject: row.subject, body, unsubUrl: url });
+      await prisma.outreachRecipient.update({
+        where: { id: row.id },
+        data: { status: "sent", sentAt: new Date(), reason: null },
+      });
+      sent++;
+    } catch (e) {
+      await prisma.outreachRecipient.update({
+        where: { id: row.id },
+        data: { status: "failed", reason: String(e).slice(0, 500) },
+      });
+      failed++;
+      console.error("[outreach] 送信失敗:", row.email, e);
+    }
+  }
+
+  const left = await prisma.outreachRecipient.count({ where: { outreachId, status: "pending" } });
+  if (left === 0) {
+    await prisma.outreach.update({ where: { id: outreachId }, data: { status: "done" } });
+  }
+
+  return { sent, failed, skipped: skip.length };
+}
+
+/**
+ * 送信中のキャンペーンを1日1回進める（日次バッチから呼ぶ）。
+ * ⚠️ 同時に走らせない。1つずつ順に送る（受信側から見て一度に大量に出さないため）。
+ */
+export async function runDailyOutreach(): Promise<{ sent: number; failed: number }> {
+  const list = await prisma.outreach.findMany({
+    where: { status: "sending" },
+    select: { id: true, dailyLimit: true },
+    orderBy: { createdAt: "asc" },
+  });
+  let sent = 0;
+  let failed = 0;
+  for (const c of list) {
+    const r = await sendOutreachBatch(c.id, c.dailyLimit);
+    sent += r.sent;
+    failed += r.failed;
+  }
+  return { sent, failed };
+}
