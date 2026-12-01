@@ -326,7 +326,7 @@ export function subject(row: Row): string {
  *    住所を書かないと違反になる。会社ページの住所と必ず同じにすること
  *    （`src/app/(public)/company/page.tsx`）。
  */
-const SIGNATURE = `FOOD JAPAN SUMMIT 実行委員長
+export const SIGNATURE = `FOOD JAPAN SUMMIT 実行委員長
 株式会社グラブデザイン　梅原 卓也
 〒102-0073 東京都千代田区九段北1丁目2-1
 https://nagoya.food-japan-summit.jp/`;
@@ -343,7 +343,7 @@ https://nagoya.food-japan-summit.jp/`;
  *    その2社が宮崎の商談会に来ていた事実を確認できなかったので外した。
  *    確かめていない社名を数千通に書かない。
  */
-function offer(_batch: Batch): string {
+export function offer(_batch: Batch): string {
   // ⚠️⚠️ **この4行はユーザーが文面ごと指定したもの（2026-12-02）。**
   //    言い回しを勝手に整えない。A・B で出し分けもしない。
   return `■ 売りたい ── 小売・流通・飲食のバイヤーへ

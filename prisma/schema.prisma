@@ -2650,7 +2650,8 @@ model OutreachRecipient {
   city     String?
   industry String?
 
-  /// 送る順番の組。"A"=商談会にお誘いした方 / "B"=それ以外の宮崎のご案内先。Aから送る。
+  /// 送る順番の組。昇順に送る。"A"=11/17の商談会にお誘いした方 / "B"=それ以外の宮崎のご案内先 /
+  /// "C1"=宮崎にご来場された方 / "C2"=お申し込みのみで未来場の方。
   batch String @default("A")
 
   subject String

@@ -25,7 +25,13 @@ export type ImportRow = {
   pref?: string | null;
   city?: string | null;
   industry?: string | null;
-  batch: "A" | "B";
+  /**
+   * 送る順番の組。昇順で選ばれる（`pickSendable`）。
+   * "A"=11/17の商談会にお誘いした方 / "B"=それ以外の宮崎のご案内先 /
+   * "C1"=宮崎にご来場された方 / "C2"=お申し込みのみで未来場の方。
+   * ⚠️ C は文面が別（`outreach-compose-attendee.ts`）。A・B用の composer に渡さないこと。
+   */
+  batch: "A" | "B" | "C1" | "C2";
   subject: string;
   body: string;
 };
