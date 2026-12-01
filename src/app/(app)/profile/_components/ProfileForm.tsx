@@ -59,7 +59,23 @@ export type MemberData = {
   startTiming: string | null;
 };
 
-const TABS = ["基本情報", "事業内容", "組みたい相手"] as const;
+/**
+ * ⚠️⚠️ **タブの名前は中身と合っていないと探せない**（2026-12-01 ユーザー指示
+ *    「自社のPRを明確にできるようにすること／自社の活動PR・会社概要」）。
+ *    「基本情報」「事業内容」では、会社の紹介文をどこに書くのか分からなかった。
+ *    会社の事実（概要）と、人に読ませる文章（PR）を言葉の上で分ける。
+ */
+const TABS = ["会社概要", "活動PR", "組みたい相手"] as const;
+
+/**
+ * ⚠️⚠️ **折りたたみの中に入れる欄**（活動PRタブ）。
+ *    実測（2026-12-01）：アカウントを持つ9社のうち7社が紹介文か強みを書けている。
+ *    つまり**書く人は書く**。詰まっているのは「何から書けばいいか分からない」ところ。
+ *    だから欄を消すのではなく、**先に読ませたい3つ（紹介文・写真・強み）だけ出す**。
+ * ⚠️⚠️ **unmount しない。`hidden` で隠すだけ。** 外すと FormData に乗らず、
+ *    保存のたびに中の値が黙って消える（`src/lib/form-submit.ts` と同じ事故）。
+ */
+const FOLDED_KEYS = ["equipmentText", "salesAreaText", "logisticsText", "foodlossText"];
 
 const labelCls = "flex flex-col gap-1 text-[12px] text-[var(--ink-2)]";
 const inputBase =
@@ -230,6 +246,14 @@ export function ProfileForm({
   // 細分類は大分類に依存するため制御コンポーネントにし、大分類変更時に整合を取る
   const [l2, setL2] = useState(member.categoryL2 ?? "");
   const [hasLicense, setHasLicense] = useState(member.hasLicense);
+  /**
+   * 活動PRタブの「くわしく書く」。
+   * ⚠️ すでに何か書いてある人は最初から開く（閉じると「消えた」と思われる）。
+   */
+  const [detailOpen, setDetailOpen] = useState(
+    !!(member.equipmentText || member.salesAreaText || member.logisticsText
+      || member.foodlossText || member.licenseName || member.invoiceRegNo || member.bankAccount)
+  );
   // 下書きの反映先。各入力欄は非制御（defaultValue）なので、name で引いて値を書き込む
   const formRef = useRef<HTMLFormElement>(null);
   const [state, formAction, pending] = useActionState<ProfileState, FormData>(
@@ -258,6 +282,10 @@ export function ProfileForm({
    */
   const goToField = useCallback((key: string, toTab: number) => {
     setTab(toTab);
+    // ⚠️⚠️ **`display:none` の中は scrollIntoView が効かない**（offsetParent が null）。
+    //    折りたたみの中の欄を指しているなら、先に開く。開かずに動かすと、
+    //    「（クリックで移動）」と書いてあるのに画面が1ミリも動かない。
+    if (FOLDED_KEYS.includes(key)) setDetailOpen(true);
     requestAnimationFrame(() => {
       const el = formRef.current?.elements.namedItem(key);
       if (!(el instanceof HTMLElement)) return;
@@ -373,7 +401,7 @@ export function ProfileForm({
       )}
 
       {/* 下書き支援（APIキーがある環境のみ／2026-08-14）。
-          「事業内容」「組みたい相手」の両方の項目を埋めるので、タブの外側に置く。 */}
+          「活動PR」「組みたい相手」の両方の項目を埋めるので、タブの外側に置く。 */}
       {aiEnabled ? (
         <AiProfileDraftBox
           memberName={member.name ?? ""}
@@ -633,8 +661,14 @@ export function ProfileForm({
         />
       </div>
 
-      {/* 2. 事業内容 */}
+      {/* 2. 活動PR */}
       <div className={tab === 1 ? "flex flex-col gap-4" : "hidden"}>
+        {/* ⚠️ 相手が最初に読むのはここ。先に目的を言ってから欄を出す */}
+        <p className="rounded-[6px] bg-[var(--green-soft)] px-4 py-3 text-[12px] leading-6 text-[var(--ink-2)]">
+          ここに書いた文章が、<b className="text-[var(--ink)]">あなたの事業者ページの一番上</b>に出ます。
+          「売りたい」「探している」を見た相手が、あなたを調べにきたときに読む場所です。
+          まずは<b className="text-[var(--ink)]">事業紹介だけ</b>で十分です。
+        </p>
         <Area
           label="事業紹介（どんな事業をしているか）"
           name="description"
@@ -652,6 +686,29 @@ export function ProfileForm({
           guide
         />
 
+        {/*
+          ── ここから下は折りたたみ（2026-12-01）──
+          ⚠️⚠️ **`hidden` で隠すだけ。絶対に unmount しない。**
+             外すと FormData に乗らず、保存のたびに中身が黙って消える。
+        */}
+        <button
+          type="button"
+          onClick={() => setDetailOpen((v) => !v)}
+          className="flex w-full flex-col items-start gap-1 rounded-[6px] border border-[var(--line)] bg-[var(--canvas)] px-4 py-3 text-left text-[13px] font-medium text-[var(--ink-2)] transition hover:border-[var(--green)] sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+          aria-expanded={detailOpen}
+        >
+          <span>
+            くわしく書く（任意）
+            <span className="mt-0.5 block text-[11px] font-normal leading-5 text-[var(--muted)] sm:mt-0 sm:ml-2 sm:inline">
+              許認可・請求書の情報・生産品目・設備・販路・困りごと
+            </span>
+          </span>
+          <span className="whitespace-nowrap text-[var(--muted)]">
+            {detailOpen ? "閉じる ▲" : "開く ▼"}
+          </span>
+        </button>
+
+        <div className={detailOpen ? "flex flex-col gap-4" : "hidden"}>
         {/* 許認可 */}
         <div className="flex flex-col gap-2">
           <div className="text-[12px] text-[var(--ink-2)]">許認可</div>
@@ -755,6 +812,7 @@ export function ProfileForm({
           defaultValue={member.foodlossText}
           guide
         />
+        </div>
       </div>
 
       {/* 3. 組みたい相手 */}

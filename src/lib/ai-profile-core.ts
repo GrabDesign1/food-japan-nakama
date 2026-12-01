@@ -18,7 +18,7 @@ export type ProfileDraft = {
   website: string;
   founded: string;
   size: string;
-  // 事業内容（タブ2）
+  // 活動PR（タブ2）
   description: string;
   featureText: string;
   productItems: string;
@@ -36,7 +36,7 @@ export type ProfileDraft = {
 /**
  * 下書きが入る項目。`key` はフォームの input/textarea/select の name 属性と一致させること
  * （反映はこの名前でフォームの欄を探して書き込むため）。
- * `tab` は 0=基本情報 / 1=事業内容 / 2=組みたい相手。
+ * `tab` は 0=会社概要 / 1=活動PR / 2=組みたい相手。
  */
 export const AI_PROFILE_FIELDS: { key: keyof ProfileDraft; label: string; tab: 0 | 1 | 2 }[] = [
   { key: "name", label: "事業者名", tab: 0 },

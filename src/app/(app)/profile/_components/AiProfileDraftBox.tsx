@@ -246,7 +246,7 @@ export function AiProfileDraftBox({
               フォームに入れました
             </h2>
             <p className="mt-2 text-[13px] leading-6 text-[var(--ink-2)]">
-              「基本情報」「事業内容」「組みたい相手」の3つのタブに入っています。内容をご確認のうえ、保存してください。
+              「会社概要」「活動PR」「組みたい相手」の3つのタブに入っています。内容をご確認のうえ、保存してください。
             </p>
             <p className="mt-2 text-[13px] font-bold leading-6 text-[var(--red)]">
               事実と違う記載は取引のトラブルにつながりますので、よくご確認ください。

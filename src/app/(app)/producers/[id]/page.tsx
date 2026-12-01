@@ -4,6 +4,7 @@ import { getSessionUser } from "@/lib/auth";
 import { listMemberLinks } from "@/lib/member-links";
 import { prisma } from "@/lib/db";
 import { INDUSTRY_LABEL } from "@/lib/member-taxonomy";
+import { isValidCategoryL1 } from "@/lib/member-category-guess";
 import { OfferingCard } from "@/components/OfferingCard";
 import { views24hMap } from "@/lib/offering-views";
 import {
@@ -135,7 +136,15 @@ export default async function ProducerDetailPage({
 
   const infoRows: [string, string | null][] = [
     ["事業者名", m.name || "—"],
-    ["会員種別", `${m.categoryL1}${m.categoryL2 ? " / " + m.categoryL2 : ""}`],
+    // ⚠️ 選択肢に無い値（空や "その他"）をそのまま出さない。
+    //    名簿から作った会員は categoryL1 が空なので、素のまま書くと空欄の行になる。
+    //    事務局が /admin/members/categories で埋める（2026-12-01）。
+    [
+      "会員種別",
+      isValidCategoryL1(m.categoryL1)
+        ? `${m.categoryL1}${m.categoryL2 ? " / " + m.categoryL2 : ""}`
+        : "未設定",
+    ],
     ["本店所在地", ([m.prefecture, m.city].filter(Boolean).join("") + (m.address ? " " + m.address : "")).trim() || "—"],
     ["設立", m.founded],
     ["従業員数", m.size || "なし"],
@@ -146,7 +155,6 @@ export default async function ProducerDetailPage({
   const detailRows: [string, string | null][] = [
     ["生産品目名", m.productItems],
     ["生産量", m.productVolume],
-    ["強み・特徴", m.featureText],
     ["設備・加工能力", m.equipmentText],
     ["現在の販路・売り場", m.salesAreaText],
     ["現在の困りごと", m.logisticsText],
@@ -381,6 +389,55 @@ export default async function ProducerDetailPage({
       ) : null}
 
       {/*
+        ── 自社のPR（2026-12-01 ユーザー指示「自社のPRを明確にできるようにすること」）──
+        ⚠️⚠️ **ここはタイムラインより上でなければ意味が無い。** 直前まで「事業紹介」は
+           タイムラインの**下**にあり、投稿が数件あるだけで画面の外へ押し出されていた。
+           会社が何をしているかを先に読ませる。会社の仕様表（事業の中身・事業者情報）は下のまま。
+        ⚠️ 「強み・特徴」は下の表からここへ移した。**同じ内容を2か所に出さない**。
+        ⚠️ 空のときは他人には何も出さない（「未記入」と書くと、その会社が悪く見える）。
+           本人のときだけ、書きに行く入口を出す。
+      */}
+      {m.description || m.featureText ? (
+        <section className="rounded-[10px] border border-[var(--line)] bg-white p-5">
+          <h2 className={`${h2Cls} mb-2`}>わたしたちの事業</h2>
+          {m.description ? (
+            <p className="whitespace-pre-wrap text-[14px] leading-7 text-[var(--ink-2)]">
+              {m.description}
+            </p>
+          ) : null}
+          {m.featureText ? (
+            <div className={m.description ? "mt-4 border-t border-[var(--line-soft)] pt-4" : ""}>
+              <p className="mb-1 text-[11px] tracking-wider text-[var(--muted)]">強み・特徴</p>
+              <p className="whitespace-pre-wrap text-[14px] leading-7 text-[var(--ink-2)]">
+                {m.featureText}
+              </p>
+            </div>
+          ) : null}
+          {isOwner ? (
+            <p className="mt-4 border-t border-[var(--line-soft)] pt-3">
+              <Link href="/profile" className="text-[12px] text-[var(--green-d)] underline">
+                事業紹介・強みを書き直す →
+              </Link>
+            </p>
+          ) : null}
+        </section>
+      ) : isOwner ? (
+        <section className="rounded-[10px] border border-[var(--amber-line)] bg-[var(--amber-bg)] p-5">
+          <h2 className={`${h2Cls} mb-1`}>わたしたちの事業</h2>
+          <p className="text-[13px] leading-6 text-[var(--amber-ink)]">
+            まだ何も書かれていません。<b>ここは、相手があなたの会社を知る最初の場所</b>です。
+            どんな事業をしているかを数行書くだけで、「売りたい」「探している」を見た相手が
+            あなたを調べにきたときに伝わります。
+          </p>
+          <p className="mt-3">
+            <Link href="/profile" className={btn("primary", "sm")}>
+              事業紹介を書く
+            </Link>
+          </p>
+        </section>
+      ) : null}
+
+      {/*
         NAKAMAでの取引実績（2026-11-28 ユーザー決定・B案）。
         ⚠️⚠️ **記録が無い会員では、まるごと出さない。** 「実績 0件」と書くと、
            まだ記録の無い会員全員が悪く見える。持っている人にだけ付く印にする。
@@ -451,16 +508,6 @@ export default async function ProducerDetailPage({
           </>
         )}
       </section>
-
-      {/* 事業紹介（会社の話。人の話は上の「ひとこと」） */}
-      {m.description ? (
-        <div>
-          <h2 className={`${h2Cls} mb-2`}>事業紹介</h2>
-          <p className="whitespace-pre-wrap text-[14px] leading-7 text-[var(--ink-2)]">
-            {m.description}
-          </p>
-        </div>
-      ) : null}
 
       {/* 事業の中身 */}
       {detailRows.some(([, v]) => v) ? (
