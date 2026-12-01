@@ -21,7 +21,9 @@ export type AdminNavKey =
   | "matching"
   | "shops"
   | "buyers"
-  | "mail";
+  | "mail"
+  // サミット公式サイトとの連携（2026-12-01）
+  | "summit";
 
 const PAGES: { key: AdminNavKey; label: string; href: string }[] = [
   { key: "top", label: "事務局管理", href: "/admin" },
@@ -33,6 +35,8 @@ const PAGES: { key: AdminNavKey; label: string; href: string }[] = [
   { key: "shops", label: "出店審査", href: "/admin/shops" },
   { key: "buyers", label: "卸バイヤーの承認", href: "/admin/buyers" },
   { key: "mail", label: "メール配信", href: "/admin/mail" },
+  // 公式サイトからセッション・登壇者を取り込む（2026-12-01）
+  { key: "summit", label: "サミット連携", href: "/admin/summit" },
   // 売りたい × 探している の組み合わせ（2026-11-26）。つなぐのは人の手
   { key: "matching", label: "つなぐ候補", href: "/admin/matching" },
   { key: "inquiries", label: "問い合わせ・応募の状況", href: "/admin/inquiries" },

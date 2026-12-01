@@ -210,6 +210,9 @@ model Member {
   sourceKey    String?  @unique @map("source_key")
   /// どの開催に関わったか（例：FOOD JAPAN SUMMIT 2026 in MIYAZAKI）
   summitEvents String[] @default([]) @map("summit_events")
+  /// 公式サイトの登壇者ページ（2026-12-01）。例 https://nagoya.food-japan-summit.jp/speakers/xxx
+  /// ⚠️ 事務局が取り込むだけ。会員が自分で入れる欄ではない
+  summitProfileUrl String? @map("summit_profile_url")
   /// "speaker"（ご登壇）か "attendee"（ご参加）か
   summitRole   String?  @map("summit_role")
 
@@ -1188,6 +1191,9 @@ model Offering {
   @@index([memberId])
   @@index([direction])
   @@index([category])
+  /// ⚠️ 2026-11-29 に手書きSQLで作ったのに schema に書き忘れており、
+  ///    2026-12-01 の別のマイグレーションが「不要」と判断して消した。必ずここに書く。
+  @@index([ecMarcheCategory])
   @@map("offerings")
 }
 
@@ -2519,4 +2525,75 @@ model ShopOrderItem {
 
   @@index([orderId])
   @@map("shop_order_items")
+}
+
+/// サミット公式サイトから取り込んだセッション（2026-12-01）。
+///
+/// ⚠️⚠️ **ここは公式サイトの「控え」。NAKAMA では編集しない**（次の取り込みで上書きされる）。
+///    元は各セッションページの schema.org `Event`（機械に読ませるために置かれている構造化データ）。
+/// ⚠️⚠️ **登壇者の写真・経歴は写さない。** 公式サイトに公開されている
+///    「お名前」と「会社名」までに留め、人物の中身はリンクで公式ページへ送る。
+///    NAKAMA の決まり＝**本人の同意なく掲載はダメ**。
+model SummitSession {
+  id       String @id @default(cuid())
+  tenantId String @map("tenant_id")
+
+  /// 開催（summit-share-shared.ts の slug）
+  eventSlug String @map("event_slug")
+  /// 公式サイト側のID（URLの末尾）。これで突き合わせるので重複しない
+  sourceId String @map("source_id")
+  /// 公式サイトのセッションページ
+  url String
+
+  title       String
+  description String?
+  startAt     DateTime? @map("start_at")
+  endAt       DateTime? @map("end_at")
+  place       String?
+
+  /// 登壇者の「お名前」だけ（公式サイトに公開済みのもの）
+  performers String[] @default([])
+  /// 登壇者の所属（会社名）。NAKAMA 会員との突き合わせに使う
+  performerOrgs String[] @default([]) @map("performer_orgs")
+
+  fetchedAt DateTime @default(now()) @map("fetched_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([tenantId, eventSlug, sourceId])
+  @@index([tenantId, eventSlug, startAt])
+  @@map("summit_sessions")
+}
+
+/// サミット公式サイトの登壇者（2026-12-01）。
+///
+/// ⚠️⚠️ **なぜ別の表が要るか。** セッションページの `Event` には登壇者の**お名前しか無い**
+///    （実測：`performer: [{ "@type":"Person", "name":"太田善治" }]`）。会社名は
+///    登壇者ページの `Person.worksFor` にしか無いので、ここに控えて名前で突き合わせる。
+/// ⚠️⚠️ **写真・経歴・肩書は持たない。** お名前と会社名だけ。人物の中身はリンクで公式ページへ。
+///    NAKAMA の決まり＝**本人の同意なく掲載はダメ**。
+model SummitSpeaker {
+  id       String @id @default(cuid())
+  tenantId String @map("tenant_id")
+
+  eventSlug String @map("event_slug")
+  /// 公式サイト側のID（URLの末尾）
+  sourceId String @map("source_id")
+  url      String
+
+  name String
+  /// 所属（会社名）。`Person.worksFor.name`
+  org String?
+
+  /// 社名が完全一致した NAKAMA 会員。⚠️ 似ている程度では結ばない
+  memberId String? @map("member_id")
+
+  fetchedAt DateTime @default(now()) @map("fetched_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([tenantId, eventSlug, sourceId])
+  @@index([tenantId, eventSlug, name])
+  @@index([tenantId, memberId])
+  @@map("summit_speakers")
 }

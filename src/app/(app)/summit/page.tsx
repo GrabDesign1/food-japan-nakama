@@ -10,6 +10,7 @@ import { getSessionUser } from "@/lib/auth";
 import { loadSummitPeople } from "@/lib/summit-people";
 import { INDUSTRY_LABEL } from "@/lib/member-taxonomy";
 import { h1Cls, h2Cls } from "@/lib/ui";
+import { SUMMIT_EVENTS } from "@/lib/summit-share-shared";
 
 export const metadata = { title: "サミットで会った人" };
 
@@ -54,6 +55,58 @@ export default async function SummitPage({
           名刺を交換すると、その方の取り組みが読めます。
         </p>
       </div>
+
+      {/*
+        ── 開催の案内（2026-12-01 ユーザー指示「連携」）──
+        ⚠️⚠️ **ここが無いと、会員は「次がいつ・どこか」を NAKAMA の中で知る手段がない。**
+           これまで公式サイトは NAKAMA へ一方通行でリンクしていて、戻る道が無かった。
+        ⚠️ 申込は公式サイトが正。NAKAMA で受けない。
+      */}
+      <ul className="flex flex-col gap-2">
+        {SUMMIT_EVENTS.map((ev) => (
+          <li
+            key={ev.slug}
+            className="rounded-[10px] border border-[var(--line)] bg-white px-4 py-3"
+          >
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <span className="text-[14px] font-medium text-[var(--ink)]">{ev.shortName}</span>
+              <span className="text-[11px] text-[var(--muted)]">
+                {ev.dates}／{ev.place}
+              </span>
+              {ev.upcoming ? (
+                <span className="rounded bg-[var(--green)] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  これから
+                </span>
+              ) : null}
+            </div>
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[12px]">
+              <Link href={`/summit/${ev.slug}`} className="text-[var(--green-d)] underline">
+                プログラムを見る
+              </Link>
+              {ev.applyUrl ? (
+                <a
+                  href={ev.applyUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[var(--green-d)] underline"
+                >
+                  {ev.upcoming ? "公式サイトで申し込む" : "公式サイト"}
+                </a>
+              ) : null}
+              {ev.timetableUrl ? (
+                <a
+                  href={ev.timetableUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[var(--muted)] underline"
+                >
+                  タイムテーブル
+                </a>
+              ) : null}
+            </div>
+          </li>
+        ))}
+      </ul>
 
       {/* 開催で絞る */}
       {events.length > 0 ? (

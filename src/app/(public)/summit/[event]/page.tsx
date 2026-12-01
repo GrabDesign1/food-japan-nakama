@@ -9,6 +9,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { listShares, countShares } from "@/lib/summit-share";
+import { loadProgram, formatJst, jstDayKey } from "@/lib/summit-program";
 import { SUMMIT_EVENTS, findSummitEvent } from "@/lib/summit-share-shared";
 import { ShareCard } from "../../../(app)/summit/share/_components/ShareCard";
 import { btn } from "@/lib/ui";
@@ -42,10 +43,21 @@ export default async function PublicSummitEventPage({
   const ev = findSummitEvent((await params).event);
   if (!ev) notFound();
 
-  const [shares, total] = await Promise.all([
+  const [shares, total, program] = await Promise.all([
     listShares({ eventSlug: ev.slug, onlyFeatured: true, take: 60 }),
     countShares(ev.slug, true),
+    loadProgram(ev.slug),
   ]);
+
+  // 日ごとにまとめる（12/15・12/16 のように2日ある開催があるため）
+  const byDay = new Map<string, typeof program>();
+  for (const s of program) {
+    const k = jstDayKey(s.startAt) || "日時未定";
+    const arr = byDay.get(k) ?? [];
+    arr.push(s);
+    byDay.set(k, arr);
+  }
+  const days = [...byDay.entries()];
 
   return (
     <div className="mx-auto max-w-[900px] px-4 py-12">
@@ -92,6 +104,123 @@ export default async function PublicSummitEventPage({
             </Link>
           ))}
         </div>
+      ) : null}
+
+      {/*
+        ── 公式サイトへ送る（2026-12-01 ユーザー指示「連携」）──
+        ⚠️⚠️ **チケットと最新の内容は公式サイトが正**。NAKAMA 側は控えなので、
+           申込・詳細は必ず向こうへ送る（ここで申込を受けない）。
+        ⚠️ 開催ごとにドメインが違う（宮崎 food.kanpai-lab.com／名古屋 nagoya.food-japan-summit.jp）。
+           SUMMIT_EVENTS.siteUrl から出す。URLをこのファイルに書かない。
+      */}
+      {ev.siteUrl ? (
+        <div className="mt-6 flex flex-wrap gap-3">
+          <a
+            href={ev.applyUrl ?? ev.siteUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={btn("primary")}
+          >
+            {ev.upcoming ? "公式サイトで申し込む" : "公式サイトを見る"}
+          </a>
+          {ev.timetableUrl ? (
+            <a
+              href={ev.timetableUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={btn("secondary")}
+            >
+              タイムテーブル
+            </a>
+          ) : null}
+        </div>
+      ) : null}
+
+      {/* ── プログラム（公式サイトの控え）── */}
+      {program.length > 0 ? (
+        <section className="mt-12">
+          <h2 className="font-serif text-[22px] text-[var(--ink)]">プログラム</h2>
+          <p className="mt-1 text-[12px] leading-6 text-[var(--muted)]">
+            公式サイトの内容をそのまま載せています。最新の内容と申込は
+            <a
+              href={ev.siteUrl ?? "#"}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mx-1 underline underline-offset-2"
+            >
+              公式サイト
+            </a>
+            をご確認ください。
+          </p>
+
+          <div className="mt-5 flex flex-col gap-7">
+            {days.map(([day, items]) => (
+              <div key={day}>
+                <p className="text-[13px] font-bold text-[var(--ink)]">{day}</p>
+                <ul className="mt-2 flex flex-col divide-y divide-[var(--line-soft)] rounded-[12px] border border-[var(--line)] bg-white">
+                  {items.map((s) => (
+                    <li key={s.id} className="px-4 py-4 sm:px-5">
+                      <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:gap-4">
+                        <p className="shrink-0 text-[12px] font-bold tabular-nums text-[var(--green-d)] sm:w-[92px]">
+                          {formatJst(s.startAt, false)}
+                          {s.endAt ? `–${formatJst(s.endAt, false)}` : ""}
+                        </p>
+                        <div className="min-w-0 flex-1">
+                          <a
+                            href={s.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[14px] font-medium leading-6 text-[var(--ink)] underline-offset-2 hover:underline"
+                          >
+                            {s.title}
+                          </a>
+                          {s.place ? (
+                            <p className="mt-0.5 text-[11px] text-[var(--muted)]">{s.place}</p>
+                          ) : null}
+                          {s.performers.length ? (
+                            <p className="mt-1 text-[12px] leading-6 text-[var(--ink-2)]">
+                              {s.performers.map((p, i) => (
+                                <span key={`${s.id}-${p.name}-${i}`}>
+                                  {i > 0 ? "・" : ""}
+                                  {p.url ? (
+                                    <a
+                                      href={p.url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="underline-offset-2 hover:underline"
+                                    >
+                                      {p.name}
+                                    </a>
+                                  ) : (
+                                    p.name
+                                  )}
+                                </span>
+                              ))}
+                            </p>
+                          ) : null}
+                          {/* ⚠️ 出るのは掲載に同意している会社だけ（loadProgram で絞っている） */}
+                          {s.nakamaMembers.length ? (
+                            <p className="mt-1.5 flex flex-wrap gap-1.5">
+                              {s.nakamaMembers.map((m) => (
+                                <Link
+                                  key={m.id}
+                                  href={`/producers/${m.id}`}
+                                  className="rounded-full border border-[var(--green)] bg-[var(--green-soft)] px-2.5 py-1 text-[11px] font-medium text-[var(--green-d)]"
+                                >
+                                  {m.name}を NAKAMA で見る →
+                                </Link>
+                              ))}
+                            </p>
+                          ) : null}
+                        </div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </section>
       ) : null}
 
       {shares.length === 0 ? (

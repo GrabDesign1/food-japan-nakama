@@ -389,6 +389,36 @@ export default async function ProducerDetailPage({
       ) : null}
 
       {/*
+        ── サミットの登壇ページへ（2026-12-01 ユーザー指示「連携」）──
+        ⚠️⚠️ **公式サイト側が持っている情報を NAKAMA に写さない。**（写真・経歴は向こうが正）
+           ここは「この会社はサミットで話している」という事実とリンクだけ。
+        ⚠️ URL は事務局の取り込み（/admin/summit）が入れる。会員が自分で書く欄ではない。
+      */}
+      {m.summitProfileUrl ? (
+        <a
+          href={m.summitProfileUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex items-center justify-between gap-3 rounded-[10px] border border-[var(--line)] bg-white px-5 py-4 transition hover:border-[var(--green)]"
+        >
+          <span>
+            <span className="block text-[11px] tracking-wider text-[var(--muted)]">
+              FOOD JAPAN SUMMIT
+            </span>
+            <span className="text-[14px] font-medium text-[var(--ink)]">
+              サミットでの登壇ページを見る
+            </span>
+            {m.summitEvents.length ? (
+              <span className="mt-0.5 block text-[11px] leading-5 text-[var(--muted)]">
+                {m.summitEvents.join("・")}
+              </span>
+            ) : null}
+          </span>
+          <span className="shrink-0 text-[11px] text-[var(--green-d)]">公式サイト →</span>
+        </a>
+      ) : null}
+
+      {/*
         ── 自社のPR（2026-12-01 ユーザー指示「自社のPRを明確にできるようにすること」）──
         ⚠️⚠️ **ここはタイムラインより上でなければ意味が無い。** 直前まで「事業紹介」は
            タイムラインの**下**にあり、投稿が数件あるだけで画面の外へ押し出されていた。

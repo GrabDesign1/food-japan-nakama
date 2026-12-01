@@ -19,6 +19,17 @@ export type SummitEvent = {
   heading: string;
   /** これからの開催か。⚠️ 終わったら false に直す（文面が「当日の様子」に変わる） */
   upcoming?: boolean;
+  /**
+   * 公式サイト（2026-12-01）。
+   * ⚠️⚠️ **開催ごとにドメインが違う**（宮崎は food.kanpai-lab.com、名古屋は nagoya.food-japan-summit.jp）。
+   *    「サミットのサイト」をひとつのURLに決め打ちしないこと。
+   * ⚠️ セッションの取り込み（summit-program.ts）は、このURLと**同じドメインしか読まない**。
+   */
+  siteUrl?: string;
+  /** 公式サイトの申込ページ */
+  applyUrl?: string;
+  /** 公式サイトのタイムテーブル */
+  timetableUrl?: string;
 };
 
 /**
@@ -33,6 +44,9 @@ export const SUMMIT_EVENTS: SummitEvent[] = [
     dates: "2026年11月17日",
     place: "宮崎",
     heading: "宮崎に、食のつくり手と届け手が集まりました。",
+    siteUrl: "https://food.kanpai-lab.com",
+    applyUrl: "https://food.kanpai-lab.com/apply",
+    timetableUrl: "https://food.kanpai-lab.com/timetable",
   },
   {
     slug: "2026-nagoya",
@@ -42,6 +56,9 @@ export const SUMMIT_EVENTS: SummitEvent[] = [
     place: "名鉄グランドホテル（名古屋）",
     heading: "名古屋に、「食」のリーダーが集まります。",
     upcoming: true,
+    siteUrl: "https://nagoya.food-japan-summit.jp",
+    applyUrl: "https://nagoya.food-japan-summit.jp/apply",
+    timetableUrl: "https://nagoya.food-japan-summit.jp/timetable",
   },
 ];
 
