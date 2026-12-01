@@ -155,6 +155,16 @@ describe("body", () => {
     }
   });
 
+  it("⚠️⚠️ 入口は /business（事業者の方へ）。2026-12-02 ユーザー指示", () => {
+    expect(body(row, "B")).toContain("https://nakama.food-japan-summit.jp/business");
+  });
+
+  it("⚠️⚠️ お金のかかるところを隠さない（台帳の初回開封 1,100円）", () => {
+    const b = body(row, "B");
+    expect(b).toContain("産直15%／卸10%");
+    expect(b).toContain("1,100円");
+  });
+
   it("⚠️ 確かめていない社名を書かない（紀ノ國屋・ベイシア）", () => {
     const b = body(row, "A");
     expect(b).not.toContain("紀ノ國屋");

@@ -9,7 +9,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { getSessionUser, isAdminRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { aCard, aCardBody, aEyebrow, aH1, aNote, aBadge, aTable, aTh, aTd } from "../../_components/adminUi";
+import { aCard, aCardBody, aEyebrow, aH1, aNote, aBadge } from "../../_components/adminUi";
 import { AdminNav } from "../../_components/AdminNav";
 import { percentDone, daysLeft, WARMUP_PER_DAY } from "@/lib/outreach-core";
 import { progressOf } from "@/lib/outreach";
@@ -50,12 +50,7 @@ export default async function AdminOutreachPage() {
           select: { email: true, reason: true },
         }),
       ]);
-      const byBatch = await prisma.outreachRecipient.groupBy({
-        by: ["batch", "status"],
-        where: { outreachId: c.id },
-        _count: { _all: true },
-      });
-      return { c, p, sample, failed, byBatch };
+      return { c, p, sample, failed };
     })
   );
 
@@ -99,11 +94,9 @@ export default async function AdminOutreachPage() {
         </div>
       ) : (
         <div className="mt-5 space-y-5">
-          {rows.map(({ c, p, sample, failed, byBatch }) => {
+          {rows.map(({ c, p, sample, failed }) => {
             const label = STATUS_LABEL[c.status] ?? STATUS_LABEL.draft;
             const left = daysLeft(p.pending, c.dailyLimit);
-            const countOf = (batch: string, status: string) =>
-              byBatch.find((b) => b.batch === batch && b.status === status)?._count._all ?? 0;
 
             return (
               <section key={c.id} className={aCard}>
@@ -136,32 +129,13 @@ export default async function AdminOutreachPage() {
                     </p>
                   </div>
 
-                  {/* ── 組ごとの内訳 ── */}
-                  <table className={`${aTable} mt-4`}>
-                    <thead>
-                      <tr>
-                        <th className={aTh}>組</th>
-                        <th className={aTh}>残り</th>
-                        <th className={aTh}>送信済み</th>
-                        <th className={aTh}>送らない</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {[
-                        { k: "A", label: "A：11/17 宮崎の商談会にお誘いした方" },
-                        { k: "B", label: "B：宮崎のご案内をお送りした先" },
-                      ].map((b) => (
-                        <tr key={b.k}>
-                          <td className={aTd}>{b.label}</td>
-                          <td className={aTd}>{countOf(b.k, "pending").toLocaleString()}</td>
-                          <td className={aTd}>{countOf(b.k, "sent").toLocaleString()}</td>
-                          <td className={aTd}>
-                            {(countOf(b.k, "skipped") + countOf(b.k, "failed")).toLocaleString()}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  {/* ── 送らないと決めた分の内訳 ── */}
+                  {p.skipped > 0 || p.failed > 0 ? (
+                    <p className={`${aNote} mt-2`}>
+                      内訳：配信停止・形の壊れた宛先で送らない {p.skipped.toLocaleString()} 件
+                      {p.failed > 0 ? <> ／ 送信に失敗 {p.failed.toLocaleString()} 件</> : null}
+                    </p>
+                  ) : null}
 
                   {/* ── 操作 ── */}
                   <div className="mt-5 flex flex-col gap-3 border-t border-[#E3E6E8] pt-4">

@@ -26,7 +26,18 @@ const FILE_A = "下書き_A_商談会に誘った方.csv";
 const FILE_B = "下書き_B_宮崎その他.csv";
 const FILE_MASTER = "統合送付先リスト_2026-12-01.csv";
 
-const CAMPAIGN_NAME = "宮崎・サミットのご案内先へ（仲間マルシェ／売りたい）";
+// ⚠️⚠️ **A と B は別のキャンペーンにする。** 送信は「キャンペーン単位」で始めるので、
+//    1つにまとめると B だけ送ることができない（2026-12-02 ユーザー指示「ｂだけに送付する」）。
+const CAMPAIGNS = {
+  A: {
+    name: "A：11/17 宮崎の商談会にお誘いした方へ",
+    note: "2026-11-17 宮崎の商談会にご案内した先。⚠️ いちばん反応が見込める層なので、Bの結果を見てから送る。",
+  },
+  B: {
+    name: "B：宮崎のご案内をお送りした先へ",
+    note: "商談会以外で宮崎のご案内をお送りした先。まずここから送って反応を見る。",
+  },
+} as const;
 
 /** ⚠️ 素朴なCSV読み（引用符と改行入りセルに対応）。名簿の本文に改行が入っている */
 function parseCsv(text: string): Record<string, string>[] {
@@ -148,21 +159,26 @@ async function main() {
   const tenant = await prisma.tenant.findFirst({ select: { id: true } });
   if (!tenant) throw new Error("テナントが見つかりません");
 
-  const campaign =
-    (await prisma.outreach.findFirst({ where: { tenantId: tenant.id, name: CAMPAIGN_NAME } })) ??
-    (await prisma.outreach.create({
-      data: {
-        tenantId: tenant.id,
-        name: CAMPAIGN_NAME,
-        note: "2026-11-17 宮崎の商談会にお誘いした方（A）と、宮崎のご案内をお送りした先（B）。",
-        status: "draft", // ⚠️ 取り込んだだけでは送らない
-        dailyLimit: 50,
-      },
-    }));
+  for (const batch of ["A", "B"] as const) {
+    const meta = CAMPAIGNS[batch];
+    const campaign =
+      (await prisma.outreach.findFirst({ where: { tenantId: tenant.id, name: meta.name } })) ??
+      (await prisma.outreach.create({
+        data: {
+          tenantId: tenant.id,
+          name: meta.name,
+          note: meta.note,
+          status: "draft", // ⚠️ 取り込んだだけでは送らない
+          dailyLimit: 50,
+        },
+      }));
 
-  const res = await importRecipients(campaign.id, list);
-  console.log(`取り込み: 新規 ${res.created} / 更新 ${res.updated} / 形が不正で除外 ${res.invalid}`);
-  console.log(`キャンペーン: ${campaign.name}（状態 ${campaign.status}）`);
+    const mine = list.filter((r) => r.batch === batch);
+    const res = await importRecipients(campaign.id, mine);
+    console.log(
+      `${meta.name}：新規 ${res.created} / 更新 ${res.updated} / 形が不正で除外 ${res.invalid}（状態 ${campaign.status}）`
+    );
+  }
   console.log("⚠️ 送信はまだ始まっていません。事務局の画面で「送信をはじめる」を押してください。");
 
   await prisma.$disconnect();
