@@ -160,6 +160,8 @@ describe("body", () => {
       const b = body(row, batch);
       expect(b).toContain("株式会社グラブデザイン　梅原 卓也");
       expect(b).toContain("〒102-0073 東京都千代田区九段北1丁目2-1");
+      // ⚠️ 署名のURLはサミット公式（2026-12-02 ユーザー指定）
+      expect(b).toContain("https://nagoya.food-japan-summit.jp/");
       expect(b).toContain(UNSUB_PLACEHOLDER);
     }
   });

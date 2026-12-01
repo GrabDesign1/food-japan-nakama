@@ -262,7 +262,7 @@ export function subject(row: Row): string {
 const SIGNATURE = `FOOD JAPAN SUMMIT 実行委員長
 株式会社グラブデザイン　梅原 卓也
 〒102-0073 東京都千代田区九段北1丁目2-1
-https://www.grab-design.com/aboutus/`;
+https://nagoya.food-japan-summit.jp/`;
 
 /**
  * ⚠️⚠️ **料金は `/pricing` と `ec-core.ts` に合わせること。** 2026-12-02 の時点で
@@ -276,15 +276,13 @@ https://www.grab-design.com/aboutus/`;
  *    その2社が宮崎の商談会に来ていた事実を確認できなかったので外した。
  *    確かめていない社名を数千通に書かない。
  */
-function offer(batch: Batch): string {
-  // ⚠️ B にはサミットの名前を出さない（上記のユーザー指示）。買い手の説明だけにする。
-  const buyers =
-    batch === "A"
-      ? "　サミットでつながった小売・流通・飲食の方に見ていただく場です。"
-      : "　小売・流通・飲食の買い手に見ていただく場です。";
+function offer(_batch: Batch): string {
+  // ⚠️⚠️ **この4行はユーザーが文面ごと指定したもの（2026-12-02）。**
+  //    言い回しを勝手に整えない。A・B で出し分けもしない。
   return `■ 売りたい ── 小売・流通・飲食のバイヤーへ
 　卸の条件（ロット・価格帯・出荷の目安）を添えて、1品から出せます。
-${buyers}
+　小売・流通・飲食の買い手に見ていただく場です。
+　また貴社のBtoBのサービスも掲載できます。
 
 ■ 仲間マルシェ ── お客様へ直接
 　つくり手から消費者へ、そのまま買っていただける売り場です。

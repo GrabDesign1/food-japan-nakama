@@ -73,9 +73,10 @@ export async function importRecipients(
     created += res.count;
   }
 
-  // ⚠️ 文面を直すたびに数千件の更新が走る。1件ずつ await すると往復で数分かかるので、
-  //    まとめて送る（$transaction は配列を1往復で送る）。⚠️ 1回の塊を大きくしすぎると
-  //    トランザクションの既定5秒を超えて落ちる（2026-12-02 に200件で踏んだ）。50件にしている。
+  // ⚠️⚠️ **文面を直すたびに数千件の更新が走る。**
+  //    1件ずつ await すると5分、`$transaction` の配列は200件で既定5秒を超えて落ちる
+  //    （2026-12-02 に両方踏んだ）。**1文の UPDATE で300件ずつ**書き換える。
+  //    ⚠️ 値はプレースホルダで渡す。文字列に埋め込まない。
   const changed = clean
     .map((r) => ({ r, e: byEmail.get(r.email) }))
     .filter(
@@ -83,22 +84,33 @@ export async function importRecipients(
         !!x.e && x.e.status === "pending" && (x.e.subject !== x.r.subject || x.e.body !== x.r.body)
     );
 
-  for (let i = 0; i < changed.length; i += 50) {
-    await prisma.$transaction(
-      changed.slice(i, i + 50).map(({ r, e }) =>
-        prisma.outreachRecipient.update({
-          where: { id: e.id },
-          data: {
-            company: r.company || null,
-            pref: r.pref || null,
-            city: r.city || null,
-            industry: r.industry || null,
-            batch: r.batch,
-            subject: r.subject,
-            body: r.body,
-          },
-        })
-      )
+  const COLS = 8;
+  for (let i = 0; i < changed.length; i += 300) {
+    const chunk = changed.slice(i, i + 300);
+    const values = chunk
+      .map((_, k) => {
+        const b = k * COLS;
+        return `($${b + 1},$${b + 2},$${b + 3},$${b + 4},$${b + 5},$${b + 6},$${b + 7},$${b + 8})`;
+      })
+      .join(",");
+    const args = chunk.flatMap(({ r, e }) => [
+      e.id,
+      r.subject,
+      r.body,
+      r.company || null,
+      r.pref || null,
+      r.city || null,
+      r.industry || null,
+      r.batch,
+    ]);
+    // ⚠️ @updatedAt は Prisma 側の機能なので、生SQLでは自分で now() を入れる
+    await prisma.$executeRawUnsafe(
+      `UPDATE outreach_recipients AS t
+          SET subject = v.subject, body = v.body, company = v.company, pref = v.pref,
+              city = v.city, industry = v.industry, batch = v.batch, updated_at = now()
+         FROM (VALUES ${values}) AS v(id, subject, body, company, pref, city, industry, batch)
+        WHERE t.id = v.id`,
+      ...args
     );
   }
 
