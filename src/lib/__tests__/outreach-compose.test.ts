@@ -140,10 +140,19 @@ describe("body", () => {
     expect(body(row, "A")).toContain("11月17日に宮崎で開いた商談会のご案内をお送りしていました");
   });
 
-  it("⚠️⚠️ B には商談会にお誘いしていない。その一文を書かない", () => {
+  it("⚠️⚠️ B は参加していない。本文でサミット・商談会に触れない（2026-12-02 ユーザー指示）", () => {
     const b = body(row, "B");
-    expect(b).not.toContain("商談会のご案内をお送りしていました");
-    expect(b).toContain("宮崎で開く FOOD JAPAN SUMMIT のご案内をお送りしておりました");
+    // 署名の肩書（FOOD JAPAN SUMMIT 実行委員長）より前＝本文だけを見る
+    const main = b.slice(0, b.indexOf("FOOD JAPAN SUMMIT 実行委員長"));
+    expect(main).not.toContain("サミット");
+    expect(main).not.toContain("SUMMIT");
+    expect(main).not.toContain("商談会");
+    expect(main).toContain("株式会社グラブデザインの梅原卓也と申します");
+  });
+
+  it("A のほうは商談会に触れてよい（実際にお誘いしている）", () => {
+    const b = body(row, "A");
+    expect(b).toContain("11月17日に宮崎で開いた商談会のご案内をお送りしていました");
   });
 
   it("⚠️⚠️ 特定電子メール法の表示：氏名・住所・配信停止の目印が必ず入る", () => {

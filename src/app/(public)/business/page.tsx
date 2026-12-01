@@ -168,16 +168,23 @@ export default async function PublicHome() {
 
           <div className="mt-5 grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
             <div className="max-w-[46em]">
-              {/* ⚠️ 2026-11-26 ユーザー指定の文。言い回しを勝手に整えないこと */}
+              {/* ⚠️⚠️ **読む人がサミットに参加したと決めつけない**（2026-12-02 ユーザー指示）。
+                  前は「先日はサミットにご参加いただき…」で始めていたが、このページは
+                  参加していない方にも案内メールから届く（`outreach` の B＝4,496件）。
+                  1段落目で身に覚えのない話をされると、そこで閉じられる。
+                  参加した方への御礼は消さず、**その方に宛てた一文**として下に置いている。 */}
               <p className="text-[15px] leading-8 text-[var(--ink-2)]">
-                先日は「FOOD JAPAN SUMMIT 2026 in MIYAZAKI」にご参加いただき、誠にありがとうございました。
-                当日の名刺交換や商談で生まれた出会いを、
-                <strong className="text-[var(--ink)]">共創に繋げたり、継続的なお付き合いにしたいため</strong>、
-                また共創のご相談やお取引、商品づくりにつなげていただくために、
-                「FOOD JAPAN NAKAMA」をお使いください。
+                食の出会いは、たいてい一日で終わります。展示会、商談会、ご紹介。
+                その場では盛り上がっても、こちらから何もしなければ、関係は静かに薄れていきます。
               </p>
               <p className="mt-4 text-[15px] leading-8 text-[var(--ink-2)]">
-                名刺を交換しても、こちらから何もしなければ、関係は静かに薄れていきます。
+                「FOOD JAPAN NAKAMA」は、
+                <strong className="text-[var(--ink)]">その出会いの続きをつくる場所</strong>です。
+                共創のご相談、お取引、商品づくりへ。出会ったあとを、ここから進めてください。
+                「FOOD JAPAN SUMMIT 2026 in MIYAZAKI」にご参加いただいた方は、
+                当日の名刺交換や商談で生まれた出会いの続きを、ここから。
+              </p>
+              <p className="mt-4 text-[15px] leading-8 text-[var(--ink-2)]">
                 営業職の方に聞いた調査では、
                 <a
                   href="https://news.biglobe.ne.jp/economy/0417/prt_250417_4933922078.html"
@@ -203,7 +210,8 @@ export default async function PublicHome() {
                 <h3 className="text-[15px] font-bold text-[var(--ink)]">たまに、近況を書いてください</h3>
                 <p className="mt-2 text-[13px] leading-7 text-[var(--ink-2)]">
                   いまやっていること、現場の写真、記事のリンク。
-                  それだけで、サミットで会った方のところに届きます。毎日でなくて構いません。
+                  {/* ⚠️ 全員がサミットで会った相手とは限らない（2026-12-02） */}
+                  それだけで、つながっている方のところに届きます。毎日でなくて構いません。
                 </p>
                 <Link
                   href={isLoggedIn ? "/dashboard" : "/signup"}

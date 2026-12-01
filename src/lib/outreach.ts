@@ -73,27 +73,36 @@ export async function importRecipients(
     created += res.count;
   }
 
-  let updated = 0;
-  for (const r of clean) {
-    const e = byEmail.get(r.email);
-    if (!e || e.status !== "pending") continue;
-    if (e.subject === r.subject && e.body === r.body) continue; // 変わっていないなら触らない
-    await prisma.outreachRecipient.update({
-      where: { id: e.id },
-      data: {
-        company: r.company || null,
-        pref: r.pref || null,
-        city: r.city || null,
-        industry: r.industry || null,
-        batch: r.batch,
-        subject: r.subject,
-        body: r.body,
-      },
-    });
-    updated++;
+  // ⚠️ 文面を直すたびに数千件の更新が走る。1件ずつ await すると往復で数分かかるので、
+  //    まとめて送る（$transaction は配列を1往復で送る）。⚠️ 1回の塊を大きくしすぎると
+  //    トランザクションの既定5秒を超えて落ちる（2026-12-02 に200件で踏んだ）。50件にしている。
+  const changed = clean
+    .map((r) => ({ r, e: byEmail.get(r.email) }))
+    .filter(
+      (x): x is { r: (typeof clean)[number]; e: (typeof existing)[number] } =>
+        !!x.e && x.e.status === "pending" && (x.e.subject !== x.r.subject || x.e.body !== x.r.body)
+    );
+
+  for (let i = 0; i < changed.length; i += 50) {
+    await prisma.$transaction(
+      changed.slice(i, i + 50).map(({ r, e }) =>
+        prisma.outreachRecipient.update({
+          where: { id: e.id },
+          data: {
+            company: r.company || null,
+            pref: r.pref || null,
+            city: r.city || null,
+            industry: r.industry || null,
+            batch: r.batch,
+            subject: r.subject,
+            body: r.body,
+          },
+        })
+      )
+    );
   }
 
-  return { created, updated, invalid };
+  return { created, updated: changed.length, invalid };
 }
 
 /** 進み具合を数える。⚠️ カウンタ列を持たず、毎回この表を数える（ずれない） */
