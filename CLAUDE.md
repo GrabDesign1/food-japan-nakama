@@ -193,7 +193,10 @@ git config core.hooksPath githooks
 - 画像編集は Python + Pillow/numpy（`python3 -m pip install --user Pillow numpy`）。ヒーロー画像 `public/hero-nakama-visual.png` はラベル除去・上下端フェード/カットを Pillow で実施済。
 - ローカル確認: `npm run dev`（別プロセス）→ ブラウザツールで localhost:3000 を screenshot して見比べる。
 - `next.config.ts`: `experimental.serverActions.bodySizeLimit: "8mb"`（画像アップロードで必要。既定1MBだと本番で失敗）。
-- **DNS注意**: grab-design.com / food-japan-summit.jp は NS を `ns-rs*.gmoserver.jp`（レンタルサーバDNS）へ委任。お名前.com Navi(dnsv.jp) ではなく**レンタルサーバのDNSパネル**にレコードを入れる。
+- **DNS注意**（2026-12-01 実測で修正。以前の記述は誤りだった）: ドメインごとに入れる場所が違う。
+  - `grab-design.com` … NS は `ns-rs*.gmoserver.jp`（レンタルサーバDNS）。**レンタルサーバのDNSパネル**に入れる。
+  - `food-japan-summit.jp` … NS は `01〜04.dnsv.jp`。**お名前.com Navi → ネームサーバー/DNS → ドメインDNS設定**に入れる。
+  ⚠️ grab-design.com は Google Workspace から送っているのに SPF に `include:_spf.google.com` が無く、`google._domainkey` も無い（＝SPF/DKIM が揃っていない）。DMARC が `p=none` なので届いてはいるが、評価は落ちている。**未修正**。
 
 ## ルーティング
 - 公開 `(public)`: `/`（LP）, `/about`,`/pricing`,`/flow`,`/faq`,`/company`,`/contact`,`/terms`,`/privacy`,`/tokushoho`, `/produce`,`/crowdfunding`,`/consultation`,`/learn`, `/preview/{projects,offerings}/[id]`, `/login`,`/signup` 他。middleware の `PUBLIC_PATHS` に追加が必要。
@@ -471,6 +474,7 @@ Favorite, Announcement, Banner, CuratedArticle(食の注目記事), **Consultati
 | 2026-12-01 | `39730da` | **自社のPRを前に出す**。事業者ページで「事業紹介＋強み・特徴」を**タイムラインより上**に移し「わたしたちの事業」としてまとめた（強みは下の表から移動・重複なし）。本人が見たときだけ、空なら「事業紹介を書く」入口を出す。プロフィールのタブ名を「基本情報／事業内容」→「**会社概要／活動PR**」に。活動PRは「紹介文・写真・強み」の3つだけ表に出し、残り（許認可・請求書・生産品目・設備・販路・困りごと・余剰）は「くわしく書く」に畳む（⚠️ `hidden` のみ・unmount しないので値は消えない。実測で確認）。会員種別が選択肢に無い値のときは「未設定」と表示 | なし |
 | 2026-12-01 | `c35a0be` | **データ整理**：社名が空のまま4か月放置の会員3件を削除（会員・ログイン・認証アカウント／控えは `.agents/backups/`）。CLAUDE.md の数字を実測値に更新 | なし（データのみ） |
 | 2026-12-01 | `e48f94c` | **サミット公式サイトとの連携**。公式サイトのJSON-LDからセッション30件・登壇者63人を取り込み、`/summit/2026-nagoya` にプログラムを掲載（日本時間・会場・登壇者→公式ページ）。会員側 `/summit` と事業者ページから公式サイト・申込へ送る導線。事務局 `/admin/summit` を新設。⚠️ 写真・経歴は取り込まない／掲載に同意していない会社のリンクは出さない | `20261201031802`・`20261201031950`・`20261201032613`（すべて適用済み・RLS有効） |
+| 2026-12-01 | （コード変更なし） | **案内メール専用の送信ドメイン `news.food-japan-summit.jp` を用意**。宮崎の商談会にお誘いした先へ NAKAMA のご案内を送るため。お名前.com Navi(dnsv.jp) に DKIM(TXT `resend._domainkey.news`)・返信経路(CNAME `rsend.news`)・送信経路(CNAME `send.news`)・DMARC(TXT `_dmarc.news` / `p=none`) の4件を追加し、Resend で Verified。⚠️ **本体 `food-japan-summit.jp` の既存レコードには触っていない**（A/www/nagoya/nakama/MX/SPF/google-site-verification/_vercel は全て現状維持）。⚠️ DMARC は `_dmarc` ではなく `_dmarc.news` に入れている（サミット本体にポリシーを被せないため）。⚠️ **送信用ドメインを分けた理由**：NAKAMA のログイン認証メールが grab-design.com から出ているので、一斉送信で評価が落ちると会員がログインできなくなる。クリック/開封トラッキングは**設定しない**（リンクを別ドメインに書き換えない）。下書きは `送付リスト/下書き_A_商談会に誘った方.csv`（1,170件）・`下書き_B_宮崎その他.csv`（4,496件）。**まだ1通も送っていない** | なし |
 
 ⚠️ **2026-11-29：この表に4回ぶん書き忘れていた**（ユーザー指摘「全然書き込んでないけど」「だから忘れてるんだよ」）。
    節ごとの追記はしていたが、**push の記録だけ抜けた**。push のたびにここへ1行、を機械的にやること。
