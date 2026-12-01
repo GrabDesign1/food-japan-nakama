@@ -11,6 +11,8 @@ import {
   pickSendable,
   percentDone,
   daysLeft,
+  isRetryable,
+  SEND_INTERVAL_MS,
 } from "@/lib/outreach-core";
 import { UNSUB_PLACEHOLDER } from "@/lib/outreach-compose";
 
@@ -122,5 +124,30 @@ describe("percentDone / daysLeft", () => {
 
   it("1日0通なら『分からない』（Infinity を画面に出さない）", () => {
     expect(daysLeft(100, 0)).toBeNull();
+  });
+});
+
+describe("isRetryable", () => {
+  it("⚠️⚠️ 回数制限は、やり直せる失敗（failed にして永久に送らないのは誤り）", () => {
+    expect(isRetryable("429 Too Many Requests")).toBe(true);
+    expect(isRetryable(new Error("rate_limit_exceeded"))).toBe(true);
+  });
+
+  it("一時的な通信の失敗もやり直す", () => {
+    for (const m of ["ETIMEDOUT", "socket hang up", "fetch failed", "503 Service Unavailable"]) {
+      expect(isRetryable(m)).toBe(true);
+    }
+  });
+
+  it("⚠️ 宛先が存在しない類はやり直さない（投げ直すほど評価が落ちる）", () => {
+    for (const m of ["validation_error: invalid to field", "422 Unprocessable Entity", ""]) {
+      expect(isRetryable(m)).toBe(false);
+    }
+  });
+});
+
+describe("SEND_INTERVAL_MS", () => {
+  it("⚠️ 0 ではない（毎秒2通の制限に当たる）", () => {
+    expect(SEND_INTERVAL_MS).toBeGreaterThan(0);
   });
 });

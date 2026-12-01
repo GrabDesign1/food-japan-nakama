@@ -10,7 +10,14 @@ import { prisma } from "@/lib/db";
 import { normalizeEmail } from "@/lib/mail-unsub-core";
 import { unsubUrlFor } from "@/lib/mail-unsub";
 import { sendOutreachEmail } from "@/lib/email";
-import { fillUnsub, isSendableEmail, pickSendable, type Progress } from "@/lib/outreach-core";
+import {
+  fillUnsub,
+  isSendableEmail,
+  pickSendable,
+  isRetryable,
+  SEND_INTERVAL_MS,
+  type Progress,
+} from "@/lib/outreach-core";
 
 export type ImportRow = {
   email: string;
@@ -182,9 +189,13 @@ export async function sendOutreachBatch(
 
   let sent = 0;
   let failed = 0;
-  for (const c of send) {
+  let retryLater = 0;
+  for (const [n, c] of send.entries()) {
     const row = candidates.find((x) => x.id === c.id);
     if (!row) continue;
+
+    // ⚠️ 2通目からは間隔をあける（Resend は毎秒2通まで）
+    if (n > 0 && SEND_INTERVAL_MS > 0) await new Promise((r) => setTimeout(r, SEND_INTERVAL_MS));
 
     const url = unsubUrlFor(row.email);
     const body = fillUnsub(row.body, url);
@@ -206,13 +217,25 @@ export async function sendOutreachBatch(
       });
       sent++;
     } catch (e) {
+      // ⚠️⚠️ やり直せる失敗（回数制限・一時的な通信エラー）は pending のまま残す。
+      //    failed にすると二度と送らないので、その相手に永久に届かなくなる。
+      const again = isRetryable(e);
       await prisma.outreachRecipient.update({
         where: { id: row.id },
-        data: { status: "failed", reason: String(e).slice(0, 500) },
+        data: {
+          status: again ? "pending" : "failed",
+          reason: `${again ? "あとでやり直す" : "失敗"}：${String(e)}`.slice(0, 500),
+        },
       });
-      failed++;
-      console.error("[outreach] 送信失敗:", row.email, e);
+      if (again) retryLater++;
+      else failed++;
+      console.error(`[outreach] 送信${again ? "を後回し" : "失敗"}:`, row.email, e);
+      // ⚠️ 回数制限に当たったら、その日はそれ以上投げない（続けても全部弾かれる）
+      if (again) break;
     }
+  }
+  if (retryLater > 0) {
+    console.log(`[outreach] ${retryLater}件はあとでやり直します（翌日の日次バッチが送ります）`);
   }
 
   const left = await prisma.outreachRecipient.count({ where: { outreachId, status: "pending" } });

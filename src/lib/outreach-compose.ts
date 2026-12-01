@@ -34,9 +34,71 @@ const ROLEWORDS = [
 ];
 
 const TITLE_SPLIT =
-  /(代表取締役|代表者|専務取締役|常務取締役|取締役|専務|常務|部長|課長|工場長|店長|店主|社長|代表)/;
+  /(代表取締役|代表者|専務取締役|常務取締役|取締役|専務|常務|部長|課長|工場長|店長|店主|社長|会長|理事長|当主|園主|杜氏|代表)/;
 
 const TRIM_CHARS = "　 ・/|,、";
+
+/**
+ * 会社名の末尾にくっついた担当者名を落とす。
+ *
+ * ⚠️⚠️ **手がかりは末尾の「様」。** 名簿は「株式会社不二家糟屋 昌一 様」のように、
+ *    会社名・担当者名・敬称がひと続きで入っている行が多い。
+ *    先に「様」を外してしまうと**担当者名かどうかを見分ける手がかりが消える**ので、
+ *    敬称を落とす前にここで判定する（2026-12-02。これをやらずに50通出したあと、
+ *    残り4,446件のうち約200件の件名に知らない方の個人名が載ると分かった）。
+ * ⚠️ 落としすぎないよう、次をすべて満たすときだけ落とす。
+ *    ・「様」で終わる
+ *    ・その直前が「1〜4文字＋スペース＋1〜5文字」（姓と名の形）
+ *    ・その2語が組織を表す語を含まない（営業所・工房・本店…）
+ *    ・落としたあとに会社名が2文字以上残る
+ */
+const ORGWORD = /[店館所部課園社室局組会隊班科]|工房|農場|牧場|本店|支店|営業|センター/;
+/** 法人格。⚠️ 長いものから順に並べる（「合同会社」が「会社」に食われないように） */
+const CORP_RE = /(株式会社|有限会社|合同会社|合名会社|合資会社|一般社団法人|一般財団法人|農事組合法人|協同組合)/;
+
+/** 「会社名 姓 名 様」── 姓の前にスペースがあり、切り離せる形 */
+const NAME_SPACED = /^(.+?[^\s　])[ 　]([^\s　]{1,4})[ 　]([^\s　]{1,5})[ 　]?様$/;
+
+/**
+ * 「会社名＋姓」が切れ目なく続いたあとに名がある形を見つける。
+ *
+ * ⚠️⚠️ **どこまでが会社名か、文字だけでは決められない。**
+ *    「ネスレ日本株式会社小堺 吉樹」は「ネスレ日本株式会社」＋「小堺 吉樹」だが、
+ *    「合志物産販売株式会社合志物産館 志来菜彩」は全部が屋号かもしれない。
+ *    見分けがつかない行は**会社名を使わない**（空を返す）。件名は地名や業種だけで作れる。
+ *    他人の個人名を件名に載せるより、そのほうがよい。
+ *    （2026-12-02。50通出したあと、残り4,446件のうち約200件がこの形だと分かった）
+ * ⚠️ 法人格の後ろに続く部分が「館・工房・営業所」などの組織語なら、屋号とみて残す。
+ */
+function isAmbiguousPersonTail(s: string): boolean {
+  const parts = s.split(/[ 　]+/).filter(Boolean);
+  if (parts.length < 2) return false;
+  const last = parts[parts.length - 1];
+  const prev = parts[parts.length - 2];
+  if (last.length > 5 || ORGWORD.test(last)) return false;
+
+  const m = CORP_RE.exec(prev);
+  if (!m) return false;
+  const glued = prev.slice(m.index + m[0].length);
+  // 法人格でちょうど終わっている（「有限会社 北村製茶」）＝人名ではない
+  if (!glued) return false;
+  // 「○○株式会社△△工房 豆華」のような屋号は残す
+  if (ORGWORD.test(glued)) return false;
+  return true;
+}
+
+/** 会社名の末尾にくっついた担当者名を落とす。空文字＝会社名として使えない。 */
+function dropTrailingPersonName(raw: string): string {
+  const spaced = NAME_SPACED.exec(raw);
+  if (spaced) {
+    const [, head, sei, mei] = spaced;
+    if (!ORGWORD.test(sei) && !ORGWORD.test(mei)) {
+      const rest = head.replace(/[　 ・/|,、]+$/, "").trim();
+      if (rest.length >= 2) return rest;
+    }
+  }
+  return raw;
+}
 
 /** 法人格だけの文字列。⚠️ これだけ残っても会社名にならない */
 const CORP_FORMS = new Set([
@@ -59,6 +121,9 @@ function trimEdges(s: string): string {
 export function cleanCompany(raw?: string | null, person?: string | null): string {
   let s = (raw ?? "").trim();
   if (!s) return "";
+
+  // ⚠️⚠️ **敬称を外す前に**、末尾の「様」を手がかりに担当者名を落とす
+  s = dropTrailingPersonName(s);
 
   // 役職語より後ろは会社名ではない
   s = s.split(TITLE_SPLIT)[0].trim();
@@ -84,7 +149,9 @@ export function cleanCompany(raw?: string | null, person?: string | null): strin
       }
     }
   }
-  return trimEdges(s);
+  const out = trimEdges(s);
+  // ⚠️ 最後にもう一度。敬称を外したあとでも「○○株式会社小堺 吉樹」の形は残る
+  return isAmbiguousPersonTail(out) ? "" : out;
 }
 
 /** 会社名が名乗っている語 → 仕事の言い方。⚠️ 上から順に当てるので、細かいものを先に置く */

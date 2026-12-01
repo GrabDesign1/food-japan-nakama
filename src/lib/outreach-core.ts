@@ -118,3 +118,31 @@ export function daysLeft(pending: number, perDay: number): number | null {
   if (perDay <= 0) return null;
   return Math.ceil(pending / perDay);
 }
+
+/**
+ * 送信の間隔（ミリ秒）。
+ *
+ * ⚠️⚠️ **間隔をあけずに連続で投げない。** Resend の既定は毎秒2通までで、
+ *    超えると 429 が返る。1日1,600通を一気に投げると大半が弾かれ、
+ *    しかも「送ったつもり」で失敗だけが残る。
+ */
+export const SEND_INTERVAL_MS = Number(process.env.OUTREACH_SEND_INTERVAL_MS ?? 600);
+
+/**
+ * その失敗は、あとでやり直せば直るものか。
+ *
+ * ⚠️⚠️ **やり直せる失敗を failed にしない。** failed にすると二度と送らないので、
+ *    回線が一瞬切れただけの相手に永久に届かなくなる。pending のまま残して翌日やり直す。
+ * ⚠️ 逆に「宛先が存在しない」類はやり直しても同じなので failed にする。
+ *    何度も投げると宛先不明率が上がり、ドメインの評価が落ちる。
+ */
+export function isRetryable(error: unknown): boolean {
+  const m = String(error ?? "").toLowerCase();
+  if (!m) return false;
+  // 回数制限・サーバー側の一時エラー・通信の切断
+  if (/429|rate.?limit|too many requests/.test(m)) return true;
+  if (/\b5\d\d\b|internal.?server|bad gateway|service unavailable|gateway timeout/.test(m)) return true;
+  if (/timeout|timed ?out|etimedout|econnreset|econnrefused|enotfound|eai_again|socket hang up|fetch failed|network/.test(m))
+    return true;
+  return false;
+}
