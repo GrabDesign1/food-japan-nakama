@@ -25,7 +25,9 @@ export type Row = {
   city?: string | null;
 };
 
-const ROLE = /(ご担当者様|ご担当者|担当者様|御中|様)$/;
+/** ⚠️ 「さま」を入れていないと「宮崎マルチメディア専門学校 戸田さま」→「戸田さま様へ」に
+ *    なる（2026-12-03。pending に32件あった） */
+const ROLE = /(ご担当者様|ご担当者様|担当者様|ご担当者|担当者|御中|各位|様|さま|サマ)$/;
 
 const ROLEWORDS = [
   "営業・販路開拓", "営業・商品開発", "営業・販売", "製造・販売", "商品企画", "販路開拓",
@@ -34,7 +36,40 @@ const ROLEWORDS = [
 ];
 
 const TITLE_SPLIT =
-  /(代表取締役|代表者|専務取締役|常務取締役|取締役|専務|常務|部長|課長|工場長|店長|店主|社長|会長|理事長|当主|園主|杜氏|代表)/;
+  /(代表取締役|代表者|専務取締役|常務取締役|取締役|オーナーシェフ|総料理長|料理長|営業部長|本部長|支店長|工場長|オーナー|シェフ|専務|常務|部長|課長|店長|店主|社長|会長|理事長|主任|係長|当主|園主|杜氏|代表)/;
+
+/** 法人格（マスク用）。⚠️ 長いものから順に並べる */
+const CORP_MASK =
+  /(株式会社|有限会社|合同会社|合名会社|合資会社|一般社団法人|一般財団法人|公益社団法人|公益財団法人|農事組合法人|協同組合|企業組合|医療法人|社会福祉法人)/g;
+
+/**
+ * 役職語より後ろを落とす。
+ *
+ * ⚠️⚠️ **切る前に法人格を隠す。** 「有限会社長友ビニールハウス」には **「社長」という並びが
+ *    含まれている**ので、そのまま split すると「有限会」になる。
+ *    （2026-12-03。`有限会社長田製茶` `株式会社長崎雲仙ハム` `小林製薬株式会社長谷川…` など
+ *    **109件が「有限会様へ」「株式会様へ」で出るところだった**）
+ */
+function maskCorp(raw: string): { masked: string; holes: string[] } {
+  const holes: string[] = [];
+  const masked = raw.replace(CORP_MASK, (m) => {
+    holes.push(m);
+    return `\u0000${holes.length - 1}\u0000`;
+  });
+  return { masked, holes };
+}
+
+function unmaskCorp(masked: string, holes: string[]): string {
+  return masked.replace(/\u0000(\d+)\u0000/g, (_m, i: string) => holes[Number(i)]);
+}
+
+function splitAtTitle(raw: string): string {
+  const { masked, holes } = maskCorp(raw);
+  return unmaskCorp(masked.split(TITLE_SPLIT)[0], holes);
+}
+
+/** 人名ではない末尾の語。⚠️ これを「名」と見ると会社名が削れる */
+const HONOR_WORDS = /^(ご担当者|担当者|御中|各位|様)$/;
 
 const TRIM_CHARS = "　 ・/|,、";
 
@@ -87,11 +122,89 @@ function isAmbiguousPersonTail(s: string): boolean {
   return true;
 }
 
+/** 漢字だけの1〜4文字。日本人の名（下の名前）はほぼこの形 */
+const KANJI_ONLY = /^[一-龥々]{1,4}$/;
+
+/**
+ * これを含んでいれば、末尾の人名を落としても「会社名」として通る文字列が残る。
+ * ⚠️ ここに無い語しか持たない行（「獺祭桜井」「やなぎだサポート柳田」）は、
+ *    人名を落とすと会社名の形が残らないので**会社名を使わない**（空を返す）。
+ */
+const ORGLIKE =
+  /(株式会社|有限会社|合同会社|合名会社|合資会社|一般社団法人|一般財団法人|公益社団法人|公益財団法人|農事組合法人|協同組合|企業組合|医療法人|社会福祉法人|学校|大学|農協|漁協|組合|協会|連合|公社|財団|社団|法人|商店|本舗|食堂|旅館|ホテル|工房|農場|牧場|農園|果樹園|製茶|酒造|醸造|水産|畜産|乳業|製菓|製麺|ベーカリー|カフェ|ファーム|センター|[店館所部課園社室局屋])/;
+
+/**
+ * 末尾にくっついた担当者名を落とす。**落として会社名が残らないなら空を返す。**
+ *
+ * ⚠️⚠️ 落とすのは**漢字だけ1〜4文字**の語に限る。ひらがな・カタカナの末尾語は
+ *    屋号のことが多い（「米粉Sweets専門店 さつき」「呑処 ひだまり」）。
+ *    人名を消すために屋号まで消すと、件名が地名だけになって誰宛か分からなくなる。
+ * ⚠️ 他人の個人名を件名に出すより、会社名を使わないほうがよい。件名は地名と業種で作れる。
+ */
+function stripPersonTail(raw: string): string {
+  // ⚠️⚠️ **法人格を隠してから見る。** 隠さないと「株式会社」の **「社」** を組織語と取って
+  //    「株式会社九州築地」→「株式会」になる（2026-12-03。テスト4本が落ちた）
+  const { masked, holes } = maskCorp(raw);
+  let cur = masked;
+  for (let i = 0; i < 3; i++) {
+    const parts = cur.split(/[ 　]+/).filter(Boolean);
+    if (parts.length < 2) break;
+    const last = unmaskCorp(parts[parts.length - 1], holes);
+    // ⚠️ 末尾そのものが会社名の形なら落とさない（「有限会社 北村製茶」の「北村製茶」）
+    if (ORGWORD.test(last) || ORGLIKE.test(last) || !KANJI_ONLY.test(last)) break;
+    const rest = parts.slice(0, -1).join(" ");
+    // ⚠️⚠️ 直前が「工房・農場・牧場・直売所・工場」で終わるなら、後ろは**屋号**。
+    //    「高取食品株式会社／手造りとうふ工房 豆華」の「豆華」は人名ではない。
+    //    「紀ノ國屋 中野」の「中野」とは字の形では見分けられないので、
+    //    屋号を名乗る語をここに並べて区別する（`屋` は入れない。「○○屋 姓」が多い）
+    if (/(工房|農場|牧場|直売所|工場)$/.test(unmaskCorp(parts[parts.length - 2], holes))) break;
+    if (!ORGLIKE.test(unmaskCorp(rest, holes))) return ""; // 会社名の形が残らない
+    cur = rest;
+  }
+  // 「姓 名」だけの行は会社名ではない（「兒玉 ツバサ」「原 敬」）
+  const two = cur.split(/[ 　]+/).filter(Boolean);
+  if (two.length === 2 && /^[一-龥々]{1,3}$/.test(two[0]) && /^[ぁ-んァ-ヶー一-龥々]{1,4}$/.test(two[1])) {
+    if (!ORGLIKE.test(unmaskCorp(cur, holes))) return "";
+  }
+
+  const g = GLUED_SURNAME.exec(cur);
+  if (g) {
+    const head = cur.slice(0, cur.length - g[2].length);
+    // ⚠️ 同じ姓が前にも出ていなければ、それは姓ではなく業種・屋号の語
+    if (head.includes(g[2])) {
+      const cut = unmaskCorp(head, holes);
+      return ORGLIKE.test(cut) && cut.length >= 2 ? cut : "";
+    }
+  }
+  return unmaskCorp(cur, holes);
+}
+
+/**
+ * スペースが無く、組織語の直後に姓が貼りついた形。
+ * 「上野果樹園上野」「今村農園今村」「あふぎ屋内山」「長門デザイン事務所長門」
+ *
+ * ⚠️ `屋` を入れているのはここだけ。`ORGWORD` に入れると「○○屋」という
+ *    まともな屋号まで人名扱いになる。
+ * ⚠️⚠️ **当てるのは「同じ姓が前にも出ている」ときだけ。**（2026-12-03）
+ *    字の形だけで見ると「株式会社 松屋珈琲店」の **珈琲店** や
+ *    「株式会社ムクノ 中津本社工場」の **工場** まで姓とみなして削ってしまう。
+ *    この形の名簿は「上野果樹園 **上野**」「今村農園 **今村**」のように
+ *    **屋号に入っている姓がもう一度くり返される**ので、それを手がかりにする。
+ */
+const GLUED_SURNAME =
+  /(株式会社|有限会社|合同会社|農事組合法人|協同組合|[店館所部課園社室局屋])([一-龥々]{2,4})$/;
+
 /** 会社名の末尾にくっついた担当者名を落とす。空文字＝会社名として使えない。 */
 function dropTrailingPersonName(raw: string): string {
   const spaced = NAME_SPACED.exec(raw);
   if (spaced) {
     const [, head, sei, mei] = spaced;
+    // ⚠️ 「ご担当者」「御中」は名ではない。これを名と見ると会社名まで削れる
+    if (HONOR_WORDS.test(mei) || HONOR_WORDS.test(sei)) return raw;
+    // ⚠️⚠️ 読み仮名のカッコの途中で切らない。
+    //    「IL PARCO（イル パルコ） ご担当者様」を「IL PARCO（イル」にしてしまう
+    //    （2026-12-03。カッコ内の読みがスペースで分かれている行で起きる）
+    if (/[（(]/.test(head) && !/[）)]/.test(head)) return raw;
     if (!ORGWORD.test(sei) && !ORGWORD.test(mei)) {
       const rest = head.replace(/[　 ・/|,、]+$/, "").trim();
       if (rest.length >= 2) return rest;
@@ -126,7 +239,7 @@ export function cleanCompany(raw?: string | null, person?: string | null): strin
   s = dropTrailingPersonName(s);
 
   // 役職語より後ろは会社名ではない
-  s = s.split(TITLE_SPLIT)[0].trim();
+  s = splitAtTitle(s).trim();
 
   for (let i = 0; i < 4; i++) {
     let s2 = s.replace(ROLE, "").trim();
@@ -151,7 +264,11 @@ export function cleanCompany(raw?: string | null, person?: string | null): strin
   }
   const out = trimEdges(s);
   // ⚠️ 最後にもう一度。敬称を外したあとでも「○○株式会社小堺 吉樹」の形は残る
-  return isAmbiguousPersonTail(out) ? "" : out;
+  if (isAmbiguousPersonTail(out)) return "";
+  const kept = stripPersonTail(out);
+  // 法人格だけ・1文字だけ残ったものは会社名として使えない
+  if (kept.length < 2 || CORP_FORMS.has(kept)) return "";
+  return kept;
 }
 
 /** 会社名が名乗っている語 → 仕事の言い方。⚠️ 上から順に当てるので、細かいものを先に置く */
