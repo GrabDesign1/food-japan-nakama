@@ -3,7 +3,7 @@ import Image from "next/image";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PublicTopBar } from "../../_components/PublicTopBar";
-import { JsonLd, breadcrumbJsonLd } from "../../_components/JsonLd";
+import { JsonLd, breadcrumbJsonLd, caseArticleJsonLd } from "../../_components/JsonLd";
 import { CASES_SORTED, findCase } from "@/lib/cases";
 import { btn, h1Cls } from "@/lib/ui";
 
@@ -42,6 +42,8 @@ export default async function CaseDetail({
   return (
     <>
       <PublicTopBar />
+      {/* 2026-12-03：記事そのものの構造化データ。AI検索はここから「誰と誰が何をしたか」を読む */}
+      <JsonLd data={caseArticleJsonLd(c)} />
       <JsonLd
         data={breadcrumbJsonLd([
           { name: "トップ", path: "/" },

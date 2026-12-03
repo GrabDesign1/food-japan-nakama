@@ -11,6 +11,7 @@ import { describeVolumeRule } from "@/lib/discount";
 import { getOpenShopBySlug } from "@/lib/shop";
 import { shippingKindLabel } from "@/lib/ec-core";
 import { eyebrowCls, h1Cls, h2Cls } from "@/lib/ui";
+import { JsonLd, shopJsonLd, itemListJsonLd, breadcrumbJsonLd } from "../../_components/JsonLd";
 
 const yen = (n: number) => `${n.toLocaleString()}円`;
 
@@ -53,7 +54,19 @@ export default async function ShopPage({ params }: { params: Promise<{ slug: str
   ]);
 
   return (
-    <div className="mx-auto max-w-[1000px] px-5 py-8">
+    <>
+      {/* 2026-12-03：お店と棚をAI検索に渡す */}
+      <JsonLd data={shopJsonLd(shop, items.length)} />
+      {items.length > 0 ? (
+        <JsonLd data={itemListJsonLd(`/shop/${shop.slug}`, `${shop.name}の商品`, items)} />
+      ) : null}
+      <JsonLd
+        data={breadcrumbJsonLd([
+          { name: "仲間マルシェ", path: "/" },
+          { name: shop.name, path: `/shop/${shop.slug}` },
+        ])}
+      />
+      <div className="mx-auto max-w-[1000px] px-5 py-8">
       {shop.headerUrl ? (
         <div className="relative mb-6 aspect-[3/1] w-full overflow-hidden rounded-[14px] bg-[var(--line-soft)]">
           <Image src={shop.headerUrl} alt="" fill className="object-cover" sizes="(max-width: 1000px) 100vw, 1000px" />
@@ -139,6 +152,7 @@ export default async function ShopPage({ params }: { params: Promise<{ slug: str
           </Link>
         </p>
       </footer>
-    </div>
+      </div>
+    </>
   );
 }

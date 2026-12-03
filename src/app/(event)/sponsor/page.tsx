@@ -6,7 +6,7 @@ import {
   SUMMIT_TITLE, VENUES,
   COMMON_VALUE_CARDS, COMMON_VALUE_NOTE,
 } from "@/lib/sponsor";
-import { summitOffers, summitPerformers } from "@/lib/summit-event";
+import { summitEventJsonLd } from "@/lib/summit-event";
 import { JsonLd } from "@/app/(public)/_components/JsonLd";
 import s from "./sponsor-teaser.module.css";
 
@@ -85,64 +85,22 @@ const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://nakama.food-japan-su
  * ⚠️ 名古屋の会場は資料上「（予定）」なので、その但し書きごと入れている。
  */
 const EVENTS_JSONLD = [
-  {
-    "@context": "https://schema.org",
-    "@type": "Event",
-    "@id": `${APP_URL}/sponsor#event-miyazaki`,
-    name: `${SUMMIT_TITLE} 宮崎`,
-    startDate: "2026-11-17",
-    endDate: "2026-11-18",
-    eventStatus: "https://schema.org/EventScheduled",
-    eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
-    location: {
-      "@type": "Place",
-      name: VENUES.miyazaki.venue,
-      address: {
-        "@type": "PostalAddress",
-        addressLocality: "宮崎市",
-        addressRegion: "宮崎県",
-        addressCountry: "JP",
-      },
-    },
-    organizer: { "@type": "Organization", name: HOST, url: NAKAMA_URL },
+  summitEventJsonLd({
+    key: "miyazaki",
+    id: `${APP_URL}/sponsor#event-miyazaki`,
+    url: `${APP_URL}/sponsor`,
     description:
       "生産者、食品メーカー、流通・小売、飲食、行政などが集まる食の事業者サミット。登壇、試食・試飲、展示、ネットワーキングを通じて商談と共創を進める。協賛企業を募集中。",
     image: [`${APP_URL}/sponsor/og-sponsor.jpg`],
+  }),
+  summitEventJsonLd({
+    key: "nagoya",
+    id: `${APP_URL}/sponsor#event-nagoya`,
     url: `${APP_URL}/sponsor`,
-    // 来場チケット（公式サイトで販売中）。協賛プランではない。
-    offers: summitOffers("miyazaki"),
-    // 公表済みの登壇者。公式サイトの登壇者一覧が変わったらデータ側を直す。
-    performer: summitPerformers("miyazaki"),
-  },
-  {
-    "@context": "https://schema.org",
-    "@type": "Event",
-    "@id": `${APP_URL}/sponsor#event-nagoya`,
-    name: `${SUMMIT_TITLE} 名古屋（TechGALA連携）`,
-    startDate: "2026-12-15",
-    endDate: "2026-12-16",
-    eventStatus: "https://schema.org/EventScheduled",
-    eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
-    location: {
-      "@type": "Place",
-      name: `${VENUES.nagoya.venue}（予定）`,
-      address: {
-        "@type": "PostalAddress",
-        addressLocality: "名古屋市",
-        addressRegion: "愛知県",
-        addressCountry: "JP",
-      },
-    },
-    organizer: { "@type": "Organization", name: HOST, url: NAKAMA_URL },
     description:
       "食の事業者サミットの名古屋開催。TechGALA と連携し、登壇、試食・試飲、展示、商談の機会を提供する。協賛企業を募集中。",
     image: [`${APP_URL}/sponsor/og-sponsor.jpg`],
-    url: `${APP_URL}/sponsor`,
-    // 来場チケット（公式サイトで販売中）。協賛プランではない。
-    offers: summitOffers("nagoya"),
-    // 公表済みの登壇者。公式サイトの登壇者一覧が変わったらデータ側を直す。
-    performer: summitPerformers("nagoya"),
-  },
+  }),
 ];
 
 /**

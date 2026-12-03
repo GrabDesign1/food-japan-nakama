@@ -16,6 +16,7 @@ import { marcheCategoryLabel } from "@/lib/marche-taxonomy";
 import { shippingKindLabel } from "@/lib/ec-core";
 import { MarcheHeader } from "../../_marche/MarcheHeader";
 import { AddToCart } from "@/components/AddToCart";
+import { JsonLd, productJsonLd, breadcrumbJsonLd } from "../../_components/JsonLd";
 
 const yen = (n: number) => `${n.toLocaleString()}円`;
 
@@ -78,6 +79,16 @@ export default async function MarcheItemPage({ params }: { params: Promise<{ id:
 
   return (
     <div className="app-tone min-h-screen bg-[var(--md-sys-color-surface)]">
+      {/* ⚠️ 価格・在庫・売主をGoogleとAI検索に渡す（2026-12-03）。本文と食い違わせないこと */}
+      <JsonLd data={productJsonLd(o)} />
+      <JsonLd
+        data={breadcrumbJsonLd([
+          { name: "仲間マルシェ", path: "/" },
+          { name: "商品をさがす", path: "/market" },
+          ...(shop ? [{ name: shop.name, path: `/shop/${shop.slug}` }] : []),
+          { name: o.title, path: `/market/${o.id}` },
+        ])}
+      />
       <MarcheHeader loggedIn={Boolean(su)} />
 
       <div className="mx-auto max-w-[1180px] px-4 py-6">

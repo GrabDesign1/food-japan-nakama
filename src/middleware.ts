@@ -36,7 +36,9 @@ const PUBLIC_PATHS = [
   // 特設ページの写真・リンク画像の配信口（公開に出したものだけ返す。判定はルート側）
   "/api/summit-media",
   // SEO/AIO: クローラ向けファイル（要公開）
-  "/robots.txt", "/sitemap.xml", "/llms.txt", "/og.jpg", "/BingSiteAuth.xml",
+  // ⚠️ /llms-full.txt は自動生成（src/app/llms-full.txt/route.ts）。ここを通さないと
+  //    クローラにログイン画面のHTMLが返り、AI側は「中身が無い」と判断する（2026-12-03）
+  "/robots.txt", "/sitemap.xml", "/llms.txt", "/llms-full.txt", "/og.jpg", "/BingSiteAuth.xml",
   // PWA（2026-11-28）。⚠️⚠️ **ここを通さないと「ホーム画面に追加」が出ない。**
   //    端末は manifest と Service Worker を**ログイン前に**取りに来るため、
   //    ログインへ飛ばすと JSON/JS の代わりに HTML が返り、インストールできない。

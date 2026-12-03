@@ -24,6 +24,8 @@
  *    完売・受付終了が出たら該当チケットを SoldOut に変える。
  */
 
+import { HOST, NAKAMA_URL, SUMMIT_TITLE, VENUES } from "@/lib/sponsor";
+
 /** 早割の締め切り（両会期共通。公式サイト表記「早割は 2026年10月31日 23:59 まで」） */
 const EARLY_THROUGH = "2026-10-31T23:59:59+09:00";
 /** 通常価格に切り替わる時刻 */
@@ -155,4 +157,76 @@ export function summitPerformers(key: "miyazaki" | "nagoya") {
     "@type": "Person" as const,
     name,
   }));
+}
+
+/**
+ * 開催ごとの日付・会場。
+ *
+ * ⚠️⚠️ **ここが開催日の唯一の出どころ**（2026-12-03）。
+ *    それまでは /sponsor のページ内に "2026-11-17" と直書きされ、
+ *    `SUMMIT_EVENTS`（src/lib/summit-share-shared.ts）の和文表記と**二重に**持っていた。
+ *    片方だけ直すと、検索結果に出る日付とページの日付が食い違う。
+ * ⚠️ 名古屋の会場は資料上「（予定）」付き。その但し書きごと構造化データに入れる
+ *    （確定と誤解させないため。src/lib/sponsor.ts の注意書きと同じ理由）。
+ */
+const EVENT_FACTS = {
+  miyazaki: {
+    name: "宮崎",
+    startDate: "2026-11-17",
+    endDate: "2026-11-18",
+    venueSuffix: "",
+    addressLocality: "宮崎市",
+    addressRegion: "宮崎県",
+  },
+  nagoya: {
+    name: "名古屋（TechGALA連携）",
+    startDate: "2026-12-15",
+    endDate: "2026-12-16",
+    venueSuffix: "（予定）",
+    addressLocality: "名古屋市",
+    addressRegion: "愛知県",
+  },
+} as const;
+
+/**
+ * Event の構造化データを1件作る。
+ *
+ * ⚠️ `offers` は**来場チケットだけ**。協賛プランを入れてはいけない（このファイル冒頭の注意）。
+ * ⚠️ `id` / `url` は**載せるページのもの**を渡す。同じ催しを /sponsor と /summit/[slug] の
+ *    両方に出すので、@id を使い回すと検索側で1件に潰れ、どちらかがインデックスから落ちる。
+ */
+export function summitEventJsonLd(opts: {
+  key: "miyazaki" | "nagoya";
+  id: string;
+  url: string;
+  description: string;
+  image?: string[];
+}) {
+  const f = EVENT_FACTS[opts.key];
+  return {
+    "@context": "https://schema.org",
+    "@type": "Event",
+    "@id": opts.id,
+    name: `${SUMMIT_TITLE} ${f.name}`,
+    startDate: f.startDate,
+    endDate: f.endDate,
+    eventStatus: "https://schema.org/EventScheduled",
+    eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
+    location: {
+      "@type": "Place",
+      name: `${VENUES[opts.key].venue}${f.venueSuffix}`,
+      address: {
+        "@type": "PostalAddress",
+        addressLocality: f.addressLocality,
+        addressRegion: f.addressRegion,
+        addressCountry: "JP",
+      },
+    },
+    organizer: { "@type": "Organization", name: HOST, url: NAKAMA_URL },
+    description: opts.description,
+    ...(opts.image ? { image: opts.image } : {}),
+    url: opts.url,
+    offers: summitOffers(opts.key),
+    performer: summitPerformers(opts.key),
+  };
 }

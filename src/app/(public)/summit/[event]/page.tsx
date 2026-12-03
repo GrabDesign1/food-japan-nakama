@@ -13,6 +13,10 @@ import { loadProgram, formatJst, jstDayKey } from "@/lib/summit-program";
 import { SUMMIT_EVENTS, findSummitEvent } from "@/lib/summit-share-shared";
 import { ShareCard } from "../../../(app)/summit/share/_components/ShareCard";
 import { btn } from "@/lib/ui";
+import { summitEventJsonLd } from "@/lib/summit-event";
+import { JsonLd, breadcrumbJsonLd } from "../../_components/JsonLd";
+
+const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://nakama.food-japan-summit.jp";
 
 export const revalidate = 300;
 
@@ -61,6 +65,30 @@ export default async function PublicSummitEventPage({
 
   return (
     <div className="mx-auto max-w-[900px] px-4 py-12">
+      {/*
+        ⚠️ 2026-12-03：催しの構造化データ（日付・会場・主催・来場チケット・登壇者）。
+           これが無いと、Google と AI検索は「宮崎で11月17日に何があるか」を本文から
+           推測するしかなく、検索結果の催しの枠にも出ない。
+           データは src/lib/summit-event.ts（@id はこのページ固有にする）。
+      */}
+      {ev.slug === "2026-miyazaki" || ev.slug === "2026-nagoya" ? (
+        <JsonLd
+          data={summitEventJsonLd({
+            key: ev.slug === "2026-miyazaki" ? "miyazaki" : "nagoya",
+            id: `${APP_URL}/summit/${ev.slug}#event`,
+            url: `${APP_URL}/summit/${ev.slug}`,
+            description: ev.upcoming
+              ? `${ev.name} は ${ev.dates}、${ev.place} で開催する食の事業者サミット。登壇、試食・試飲、展示、商談、ネットワーキングを通じて、生産者・食品メーカー・流通・小売・飲食・行政・大学をつなぐ。`
+              : `${ev.name}（${ev.dates}／${ev.place}）の記録。食の事業者サミットとして、登壇、試食・試飲、展示、商談、ネットワーキングを行った。`,
+          })}
+        />
+      ) : null}
+      <JsonLd
+        data={breadcrumbJsonLd([
+          { name: "FOOD JAPAN NAKAMA", path: "/business" },
+          { name: ev.name, path: `/summit/${ev.slug}` },
+        ])}
+      />
       <p className="text-[11px] font-semibold tracking-[0.2em] text-[var(--muted)]">{ev.name}</p>
       <h1 className="mt-2 font-serif text-[28px] leading-tight text-[var(--ink)] sm:text-[36px]">
         {ev.heading}

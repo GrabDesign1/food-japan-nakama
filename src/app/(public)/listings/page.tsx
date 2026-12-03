@@ -7,6 +7,7 @@ import { getPublicListings } from "@/lib/public-content";
 import { CASES_SORTED } from "@/lib/cases";
 import { FJS_URL } from "@/lib/services";
 import { btn, h1Cls } from "@/lib/ui";
+import { JsonLd, webPageJsonLd, itemListJsonLd } from "../_components/JsonLd";
 
 // 公開の案件一覧（未ログインでも見られる）。
 // ⚠️ 出す情報の粒度はトップのカードと同じ。会員限定の情報（連絡先・非公開項目）は出さない。
@@ -57,6 +58,9 @@ export async function generateMetadata({
   };
 }
 
+const LISTINGS_APP_URL =
+  process.env.NEXT_PUBLIC_APP_URL || "https://nakama.food-japan-summit.jp";
+
 export default async function PublicListings({
   searchParams,
 }: {
@@ -69,6 +73,31 @@ export default async function PublicListings({
 
   return (
     <>
+      {/* ⚠️ 2026-12-03：公開案件はここが唯一の入口。ItemList が無いと、AI検索は
+             「いまどんな食材が募集されているか」を1件も持てない。
+             ⚠️ 詳細のURLは /preview/offerings/[id]（未ログインでも概要が見える面）。 */}
+      <JsonLd
+        data={webPageJsonLd({
+          path: "/listings",
+          name: `${tab.head}｜FOOD JAPAN NAKAMA`,
+          description: tab.lead,
+          about: ["食材・原料の募集", "売りたい（提供したい）", "探している（調達したい）", "共創パートナー募集"],
+        })}
+      />
+      {offerings.length > 0 ? (
+      <JsonLd
+        data={{
+          ...itemListJsonLd("/listings", tab.head, []),
+          numberOfItems: offerings.length,
+          itemListElement: offerings.map((o, i) => ({
+            "@type": "ListItem",
+            position: i + 1,
+            url: `${LISTINGS_APP_URL}/preview/offerings/${o.id}`,
+            name: o.title,
+          })),
+        }}
+      />
+      ) : null}
       <PublicTopBar />
       <div className="mx-auto flex max-w-[1100px] flex-col px-4 py-10">
         <Link href="/" className="text-[12px] text-[var(--green-d)] underline">

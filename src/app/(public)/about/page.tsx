@@ -2,6 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { PublicTopBar } from "../_components/PublicTopBar";
 import { btn } from "@/lib/ui";
+import { JsonLd, webPageJsonLd } from "../_components/JsonLd";
 
 export const metadata = {
   title: "FOOD JAPAN NAKAMAとは｜FOOD JAPAN NAKAMA",
@@ -50,6 +51,16 @@ export default function AboutPage() {
   return (
     <>
       <PublicTopBar />
+      {/* 2026-12-03：このURLが何のページかをAI検索に渡す（それまで構造化データが無かった） */}
+      <JsonLd
+        data={webPageJsonLd({
+          path: "/about",
+          name: "NAKAMAとは｜無料でできること・事務局に依頼できること",
+          description:
+            "FOOD JAPAN NAKAMA の全体像。自分で登録・掲載・応募・商談するなら無料、事務局の人・企画・制作・営業・ネットワークを使うなら有料（個別契約）という考え方。",
+          about: ["食の共創プラットフォーム", "無料登録", "販路開拓", "共創パートナー"],
+        })}
+      />
 
       {/* 写真全面のファーストビュー */}
       <section className="relative grid min-h-[560px] items-end bg-[var(--green-soft)] sm:min-h-[620px]">

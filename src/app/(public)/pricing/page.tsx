@@ -2,6 +2,7 @@ import Link from "next/link";
 import { InfoPage } from "../_components/InfoPage";
 import { btn } from "@/lib/ui";
 import { SERVICE_MENU } from "@/lib/services";
+import { JsonLd, PRICING_JSONLD } from "../_components/JsonLd";
 
 export const metadata = {
   title: "利用料金・共創支援｜FOOD JAPAN NAKAMA",
@@ -26,6 +27,9 @@ export default function PricingPage() {
       title="利用料金・共創支援"
       lead="登録・掲載・応募は無料です。事務局が動く共創支援は、内容に応じて個別に契約します。"
     >
+      {/* ⚠️⚠️ 2026-12-03：AI検索はここを読んで金額を答える。
+             下に表示している金額を変えたら JsonLd.tsx の PRICING_JSONLD も直すこと */}
+      <JsonLd data={PRICING_JSONLD} />
       {/* 無料利用 */}
       <section className="rounded-[12px] border border-[var(--green)] bg-white p-6">
         <div className="text-[13px] text-[var(--muted)]">無料利用</div>

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { InfoPage } from "../_components/InfoPage";
 import { btn } from "@/lib/ui";
+import { JsonLd, howToJsonLd } from "../_components/JsonLd";
 
 export const metadata = { title: "利用の流れ｜FOOD JAPAN NAKAMA" };
 
@@ -14,6 +15,16 @@ const STEPS = [
 export default function FlowPage() {
   return (
     <InfoPage eyebrow="HOW IT WORKS" title="利用の流れ">
+      {/* ⚠️ 2026-12-03：手順はページの STEPS から作る。別に書くと必ず食い違う */}
+      <JsonLd
+        data={howToJsonLd({
+          path: "/flow",
+          name: "FOOD JAPAN NAKAMA の利用の流れ",
+          description:
+            "登録から掲載、問い合わせ、商談・共創までの4ステップ。登録・掲載・応募は無料で、紹介料がかかるのは初回の接点だけ。",
+          steps: STEPS.map((s) => ({ name: s.title, text: s.body })),
+        })}
+      />
       <div className="flex flex-col gap-3">
         {STEPS.map((s) => (
           <div key={s.n} className="flex gap-4 rounded-[10px] border border-[var(--line)] bg-white p-5">

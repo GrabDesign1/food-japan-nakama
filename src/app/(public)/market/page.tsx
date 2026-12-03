@@ -14,6 +14,7 @@ import { marcheBuyableWhere, marcheNegotiableWhere } from "@/lib/marche-query";
 import { formatAmount } from "@/lib/offering-taxonomy";
 import { MarcheHeader } from "../_marche/MarcheHeader";
 import { MarcheItemCard, type MarcheItem } from "../_marche/MarcheItemCard";
+import { JsonLd, itemListJsonLd, breadcrumbJsonLd } from "../_components/JsonLd";
 
 export const metadata: Metadata = {
   title: "商品をさがす｜仲間マルシェ",
@@ -149,6 +150,17 @@ export default async function MarketPage({ searchParams }: { searchParams: Promi
 
   return (
     <div className="app-tone min-h-screen bg-[var(--md-sys-color-surface)]">
+      {/* 2026-12-03：いま並んでいる商品をAI検索に渡す。絞り込み結果もそのまま載せる */}
+      {items.length > 0 ? (
+        <JsonLd data={itemListJsonLd("/market", "仲間マルシェの商品", items)} />
+      ) : null}
+      {/* ⚠️ 画面に出しているパンくず（下の nav）と同じ内容にすること */}
+      <JsonLd
+        data={breadcrumbJsonLd([
+          { name: "仲間マルシェ", path: "/" },
+          { name: "商品をさがす", path: "/market" },
+        ])}
+      />
       <MarcheHeader loggedIn={Boolean(su)} />
 
       <div className="mx-auto max-w-[1180px] px-4 py-8">

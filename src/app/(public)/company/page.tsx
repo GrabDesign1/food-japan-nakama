@@ -1,4 +1,5 @@
 import { InfoPage } from "../_components/InfoPage";
+import { JsonLd, webPageJsonLd } from "../_components/JsonLd";
 
 export const metadata = { title: "運営会社｜FOOD JAPAN NAKAMA" };
 
@@ -15,6 +16,16 @@ const ROWS: [string, React.ReactNode][] = [
 export default function CompanyPage() {
   return (
     <InfoPage eyebrow="COMPANY" title="運営会社">
+      {/* 2026-12-03：このURLが何のページかをAI検索に渡す（それまで構造化データが無かった） */}
+      <JsonLd
+        data={webPageJsonLd({
+          path: "/company",
+          name: "運営会社｜株式会社グラブデザイン",
+          description:
+            "FOOD JAPAN NAKAMA と FOOD JAPAN SUMMIT を運営する株式会社グラブデザイン（東京都千代田区九段北1-2-1）の会社概要。",
+          about: ["株式会社グラブデザイン", "会社概要"],
+        })}
+      />
       <div className="overflow-hidden rounded-[10px] border border-[var(--line)] bg-white">
         <table className="w-full text-[13px]">
           <tbody>

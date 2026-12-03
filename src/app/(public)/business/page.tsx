@@ -9,6 +9,7 @@ import { ProjectCard } from "@/components/ProjectCard";
 import { btn, h2Cls } from "@/lib/ui";
 import { SERVICE_MENU, consultationHref, FJS_URL } from "@/lib/services";
 import { HeroMobileMenu } from "../_components/HeroMobileMenu";
+import { JsonLd, webPageJsonLd } from "../_components/JsonLd";
 
 type Purpose = {
   t: string;
@@ -64,6 +65,22 @@ export default async function PublicHome() {
 
   return (
     <div>
+      {/* 2026-12-03：sitemap で priority 1.0 にしているのに構造化データが空だった */}
+      <JsonLd
+        data={webPageJsonLd({
+          path: "/business",
+          name: "FOOD JAPAN NAKAMA｜食の出会いを、共創と継続的な事業へ",
+          description:
+            "名刺交換やサミットで生まれた食の出会いを、そのままにしない。売りたい（提供したい）・探している（調達したい）・共創パートナー募集を掲載し、生産者・食品メーカー・小売・流通・飲食店・自治体・大学をつなぐ事業者向けの共創プラットフォーム。登録・掲載・応募は無料。",
+          about: [
+            "食の共創プラットフォーム",
+            "販路開拓",
+            "食材・原料の調達",
+            "共創パートナー募集",
+            "食品ロス活用",
+          ],
+        })}
+      />
       {/* ヒーロー（提供デザイン food-japan-nakama-hero）。ヘッダーもこの中に含む。 */}
       <section className="fjn-hero" aria-labelledby="fjn-hero-title">
         <header className="fjn-hero__header">

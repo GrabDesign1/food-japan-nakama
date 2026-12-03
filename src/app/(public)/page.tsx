@@ -22,6 +22,7 @@ import { describeVolumeRule } from "@/lib/discount";
 import { MarcheHeader } from "./_marche/MarcheHeader";
 import { MarcheLogo } from "./_marche/MarcheLogo";
 import { MarcheItemCard, type MarcheItem } from "./_marche/MarcheItemCard";
+import { JsonLd, itemListJsonLd } from "./_components/JsonLd";
 
 export const metadata: Metadata = {
   title: "仲間マルシェ｜生産者から、まっすぐ食卓へ",
@@ -153,6 +154,11 @@ export default async function MarchePage() {
 
   return (
     <div className="app-tone bg-[var(--md-sys-color-surface)]">
+      {/* 2026-12-03：新着商品をAI検索に渡す（組織・サイトのJSON-LDは (public)/layout.tsx 側） */}
+      {/* ⚠️ 0件のときは出さない。空の ItemList は「何も無い」と宣言するのと同じ */}
+      {items.length > 0 ? (
+        <JsonLd data={itemListJsonLd("/", "仲間マルシェの新着商品", items)} />
+      ) : null}
       <MarcheHeader loggedIn={Boolean(su)} />
 
       {/* ── ヒーロー ───────────────────────────────── */}
