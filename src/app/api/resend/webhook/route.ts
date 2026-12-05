@@ -18,6 +18,8 @@ import {
   verifyResendSignature,
   classifyBounce,
   shouldSuppressSoft,
+  ownDomainsFrom,
+  isOwnSender,
 } from "@/lib/mail-webhook-core";
 import { suppress } from "@/lib/mail-unsub";
 import { normalizeEmail } from "@/lib/mail-unsub-core";
@@ -34,30 +36,31 @@ type ResendPayload = {
 };
 
 /**
+ * この webhook で「自分が送った」とみなす送信元ドメイン。
+ *
  * ⚠️⚠️ **この Resend アカウントは NAKAMA 専用ではない。**
- *    2026-11-30 実測：直近15日で 10,832通のうち、**onegaizar.com が 10,359通**、
- *    send.fire-rocket.net が 456通、grab-design.com（＝NAKAMA）は **17通**。
- *    webhook はアカウント単位で飛ぶので、何もしないと**別プロジェクトの宛先が
- *    NAKAMAのデータベースに入る**（他社の見込み客リストを抱え込むことになる）。
- *    → 送信元ドメインで絞る。NAKAMA が送ったものだけを扱う。
- * ⚠️ 環境変数 `MAIL_OWN_DOMAINS`（カンマ区切り）で上書きできる。
- *    未設定のときは EMAIL_FROM のドメインを使う。
+ *    2026-11-30 実測：直近15日で 10,832通のうち onegaizar.com が 10,359通。
+ *    webhook はアカウント単位で飛ぶので、絞らないと**別プロジェクトの宛先が
+ *    NAKAMA のデータベースに入る**（他社の見込み客リストを抱え込む）。
+ * ⚠️⚠️ **送信ドメインは1つではない。** 会員向け（`EMAIL_FROM`）と
+ *    案内メール（`OUTREACH_EMAIL_FROM`）が別。**両方を見る**。
+ *    2026-12-05 実測：`MAIL_OWN_DOMAINS` が本番で未設定のままだったため、
+ *    案内メール（news.food-japan-summit.jp）のバウンスが配信停止に
+ *    反映されない状態だった。環境変数の設定忘れで壊れないように、
+ *    **送信元の定義から自動で集める**。
+ * ⚠️ 判定とドメインの取り出しは `mail-webhook-core.ts`（テスト済み）。
+ *    ここは環境変数を渡すだけにする。
  */
 function ownDomains(): string[] {
-  const env = process.env.MAIL_OWN_DOMAINS;
-  if (env) return env.split(",").map((d) => d.trim().toLowerCase()).filter(Boolean);
-  const from = process.env.EMAIL_FROM ?? "";
-  const m = from.match(/@([^\s>]+)/);
-  return m ? [m[1].toLowerCase()] : [];
+  return ownDomainsFrom({
+    ownDomains: process.env.MAIL_OWN_DOMAINS,
+    emailFrom: process.env.EMAIL_FROM,
+    outreachFrom: process.env.OUTREACH_EMAIL_FROM,
+  });
 }
 
 function isOurs(from: string | undefined): boolean {
-  const domains = ownDomains();
-  // ⚠️ 自分のドメインが分からないときは**処理しない**（他プロジェクトのデータを
-  //    取り込むより、取りこぼすほうが安全）。記録だけ残す。
-  if (domains.length === 0 || !from) return false;
-  const f = from.toLowerCase();
-  return domains.some((d) => f.includes(`@${d}`) || f.endsWith(d));
+  return isOwnSender(from, ownDomains());
 }
 
 /** 宛先を取り出す。Resend は配列のことも文字列のこともある。 */

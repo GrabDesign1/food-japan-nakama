@@ -111,3 +111,62 @@ export const SOFT_BOUNCE_LIMIT = 3;
 export function shouldSuppressSoft(countIncludingThis: number): boolean {
   return countIncludingThis >= SOFT_BOUNCE_LIMIT;
 }
+
+// ── 自分が送ったメールかを見分ける ───────────────────────────
+
+/**
+ * 【From からドメインを取り出す】2026-12-05。
+ * `"名前" <a@b.jp>` も `a@b.jp` も扱う。
+ * ⚠️ 取り出せなければ null。**分からないものを自分のものとして扱わない。**
+ */
+export function senderDomain(from: string | null | undefined): string | null {
+  if (!from) return null;
+  const m = from.match(/@([A-Za-z0-9.-]+)/);
+  if (!m) return null;
+  return m[1].toLowerCase().replace(/\.+$/, "");
+}
+
+/**
+ * 【自分の送信ドメインの一覧】2026-12-05。
+ *
+ * ⚠️⚠️ **この Resend アカウントは NAKAMA 専用ではない。** 2026-11-30 実測で、直近15日
+ *    10,832通のうち onegaizar.com が 10,359通。webhook はアカウント単位で飛ぶので、
+ *    絞らないと**別プロジェクトの宛先が NAKAMA のデータベースに入る**。
+ * ⚠️⚠️ **送信ドメインは1つではない。** 会員向け（`EMAIL_FROM` ＝ grab-design.com）と
+ *    案内メール（`OUTREACH_EMAIL_FROM` ＝ news.food-japan-summit.jp）は別物。
+ *    片方だけ見ていると、**案内メールのバウンスが配信停止に反映されない**。
+ *    2026-12-05 実測：`MAIL_OWN_DOMAINS` が未設定で、案内メール分が素通りしていた。
+ *    → 環境変数を足し忘れても効くように、**送信元の定義から自動で集める**。
+ * ⚠️ `MAIL_OWN_DOMAINS`（カンマ区切り）があれば、そちらだけを使う（手で増やす逃げ道）。
+ */
+export function ownDomainsFrom(env: {
+  ownDomains?: string | null;
+  emailFrom?: string | null;
+  outreachFrom?: string | null;
+}): string[] {
+  const explicit = (env.ownDomains ?? "")
+    .split(",")
+    .map((d) => d.trim().toLowerCase().replace(/^@/, ""))
+    .filter(Boolean);
+  if (explicit.length > 0) return Array.from(new Set(explicit));
+
+  const derived = [env.emailFrom, env.outreachFrom]
+    .map((f) => senderDomain(f))
+    .filter((d): d is string => Boolean(d));
+  return Array.from(new Set(derived));
+}
+
+/**
+ * 【自分が送ったメールか】2026-12-05。
+ *
+ * ⚠️⚠️ **ドメインは完全一致で見る。** 以前は `from.endsWith(ドメイン)` も見ていたが、
+ *    それだと `evil-grab-design.com` が `grab-design.com` に一致してしまい、
+ *    他人の送信を自分のものとして扱える（＝任意の宛先を勝手に配信停止にできる）。
+ * ⚠️ 判断できないときは false。取りこぼすほうが、他プロジェクトの宛先を
+ *    抱え込むより安全。
+ */
+export function isOwnSender(from: string | null | undefined, domains: string[]): boolean {
+  if (domains.length === 0) return false;
+  const d = senderDomain(from);
+  return d !== null && domains.includes(d);
+}

@@ -5,6 +5,9 @@ import {
   classifyBounce,
   shouldSuppressSoft,
   WEBHOOK_TOLERANCE_SEC,
+  senderDomain,
+  ownDomainsFrom,
+  isOwnSender,
 } from "../mail-webhook-core";
 
 const SECRET = "whsec_" + Buffer.from("0123456789abcdef0123456789abcdef").toString("base64");
@@ -130,5 +133,89 @@ describe("⚠️ 鍵の解釈ちがいに耐える（2026-11-30 の実障害）"
     const key = Buffer.from(SECRET.replace(/^whsec_/, ""), "base64");
     const r = verifyResendSignature({ ...base, secret: `  ${SECRET}\n`, signature: signWith(key) });
     expect(r.ok).toBe(true);
+  });
+});
+
+// ── 自分が送ったメールかの判定（2026-12-05） ─────────────────
+
+const MEMBER_FROM = 'FOOD JAPAN NAKAMA <no-reply@grab-design.com>';
+const OUTREACH_FROM = 'FOOD JAPAN SUMMIT 実行委員会 <info@news.food-japan-summit.jp>';
+
+describe("From からドメインを取り出す", () => {
+  it("表示名つきの形から取れる", () => {
+    expect(senderDomain('"名前" <a@example.jp>')).toBe("example.jp");
+  });
+
+  it("アドレスだけの形でも取れる", () => {
+    expect(senderDomain("a@example.jp")).toBe("example.jp");
+  });
+
+  it("大文字は小文字にそろえる", () => {
+    expect(senderDomain("A@Example.JP")).toBe("example.jp");
+  });
+
+  it("末尾のドットは落とす", () => {
+    expect(senderDomain("a@example.jp.")).toBe("example.jp");
+  });
+
+  it("⚠️ 読めないものは null（自分のものとして扱わないため）", () => {
+    expect(senderDomain(null)).toBe(null);
+    expect(senderDomain("")).toBe(null);
+    expect(senderDomain("宛先不明")).toBe(null);
+  });
+});
+
+describe("自分の送信ドメインの一覧", () => {
+  it("⚠️⚠️ 会員向けと案内メールの両方から集める（片方だけだと案内メールのバウンスを取りこぼす）", () => {
+    const d = ownDomainsFrom({ emailFrom: MEMBER_FROM, outreachFrom: OUTREACH_FROM });
+    expect(d).toContain("grab-design.com");
+    expect(d).toContain("news.food-japan-summit.jp");
+    expect(d).toHaveLength(2);
+  });
+
+  it("MAIL_OWN_DOMAINS があればそれだけを使う", () => {
+    const d = ownDomainsFrom({
+      ownDomains: "example.com, @other.jp",
+      emailFrom: MEMBER_FROM,
+      outreachFrom: OUTREACH_FROM,
+    });
+    expect(d).toEqual(["example.com", "other.jp"]);
+  });
+
+  it("同じドメインは1つにまとめる", () => {
+    expect(ownDomainsFrom({ emailFrom: "a@x.jp", outreachFrom: "b@x.jp" })).toEqual(["x.jp"]);
+  });
+
+  it("⚠️ 何も分からなければ空（空なら何も自分のものにしない）", () => {
+    expect(ownDomainsFrom({})).toEqual([]);
+  });
+});
+
+describe("自分が送ったメールか", () => {
+  const DOMAINS = ownDomainsFrom({ emailFrom: MEMBER_FROM, outreachFrom: OUTREACH_FROM });
+
+  it("⚠️⚠️ 案内メールのバウンスは自分のものとして扱う（2026-12-05 に取りこぼしていた分）", () => {
+    expect(isOwnSender(OUTREACH_FROM, DOMAINS)).toBe(true);
+  });
+
+  it("会員向けメールも自分のもの", () => {
+    expect(isOwnSender(MEMBER_FROM, DOMAINS)).toBe(true);
+  });
+
+  it("⚠️⚠️ 別プロジェクト（onegaizar.com）は自分のものにしない", () => {
+    expect(isOwnSender('"FOOD JAPAN SUMMIT 事務局" <no-reply@onegaizar.com>', DOMAINS)).toBe(false);
+  });
+
+  it("⚠️⚠️ 後方一致で通してはいけない（evil-grab-design.com を自分扱いにしない）", () => {
+    expect(isOwnSender("x@evil-grab-design.com", DOMAINS)).toBe(false);
+  });
+
+  it("⚠️ サブドメインは別物として扱う（送っていないドメインを自分扱いにしない）", () => {
+    expect(isOwnSender("x@mail.grab-design.com", DOMAINS)).toBe(false);
+  });
+
+  it("⚠️ ドメインが分からないときは false", () => {
+    expect(isOwnSender(undefined, DOMAINS)).toBe(false);
+    expect(isOwnSender(MEMBER_FROM, [])).toBe(false);
   });
 });
